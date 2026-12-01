@@ -150,7 +150,7 @@ async function verifica(src) {
   // le copie rotte apposta devono fallire
   const rotte = [
     ['soglia della 5ª visita spostata', src.replace("if (n >= 5) return r(null, 'critico'", "if (n >= 6) return r(null, 'critico'")],
-    ['domanda senza risposta che non ferma la chiusura', src.replace("if (_prop.chiede && !st.scelta) {\n      avviso('Ciclo di visita: il programma ti chiede", "if (false) {\n      avviso('Ciclo di visita: il programma ti chiede")],
+    ['domanda senza risposta che non ferma la chiusura', src.replace("if (_prop.chiede && !st.scelta) {\n      avviso('Ciclo di visita: il verbale resta bozza", "if (false) {\n      avviso('Ciclo di visita: il verbale resta bozza")],
     ['affidataria che non esegue contata fra le esecutrici', src.replace(".filter((x) => x.ruolo !== 'affidataria' && x.ruolo !== 'fornitrice')", '')],
   ]
   for (const [nome, rotta] of rotte) {

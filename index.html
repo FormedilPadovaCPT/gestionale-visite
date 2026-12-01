@@ -2562,6 +2562,7 @@ window.onunhandledrejection = function(e) {
 </script>
 
 <script src="app-data.js?v=14"></script>
+<script src="errori-leggibili.js?v=1"></script>
 <!-- un giro alla volta: i caricamenti delle pagine non partono due volte insieme (21/10/2026) -->
 <script src="un-giro.js?v=1"></script>
 <script type="module">
@@ -2698,7 +2699,10 @@ async function sbTutte(fai){
   return out
 }
 function fmtDate(d){if(!d)return'';return new Date(d+'T00:00:00').toLocaleDateString('it-IT')}
-function toast(msg,type='',ms=3500){const t=document.createElement('div');t.className='toast'+(type?' '+type:'');t.textContent=msg;$('toast-area').appendChild(t);setTimeout(()=>t.remove(),ms)}
+/* (01/12/2026, regola dell'utente: un avviso al tecnico dice il perché) gli errori tecnici in inglese del browser e del database
+   («Failed to fetch», «row-level security», «JWT expired») arrivano col perché e che cosa fare davanti (errori-leggibili.js);
+   un errore resta almeno 8 secondi, uno spiegato almeno 12, e un tocco lo chiude. */
+function toast(msg,type='',ms=3500){if((type==='err'||type==='warn')&&window.ErroriLeggibili){const _m=ErroriLeggibili.conSpiegazione(msg);if(_m!==String(msg)){msg=_m;ms=Math.max(ms,12000)}}if(type==='err')ms=Math.max(ms,8000);const t=document.createElement('div');t.className='toast'+(type?' '+type:'');t.textContent=msg;t.title='Tocca per chiudere';t.addEventListener('click',()=>t.remove());$('toast-area').appendChild(t);setTimeout(()=>t.remove(),ms)}
 /* (13/11/2026) Una scrittura il cui esito non si legge dice «fatto» anche quando il database ha rifiutato:
    supabase-js non lancia, restituisce `error`. Qui l'errore diventa un'eccezione col nome di ciò che non è
    riuscito. Si usa al posto di una scrittura lasciata senza controllo; test/scritture-controllate.test.cjs
@@ -14557,7 +14561,7 @@ document.addEventListener('input',function(ev){
 <script src="rientri-giorni.js?v=7"></script>
 <script src="statistiche-commissione.js?v=3"></script>
 <!-- cicli di visita (20/10/2026): proposta alla chiusura del verbale, regola sulla visita del ciclo, Zona Coordinatore; statistiche dei cicli -->
-<script src="cicli-visita.js?v=2"></script>
+<script src="cicli-visita.js?v=3"></script>
 <script src="statistiche-cicli.js?v=1"></script>
 <script src="veste-v2.js?v=55"></script>
 <!-- manuali d’uso: ultima versione pubblicata, dalla edge function manuali -->

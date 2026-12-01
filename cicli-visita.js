@@ -239,13 +239,13 @@
     if (!_prop || _prop.escluso || _prop.errore) return true;
     const st = stato();
     if (_prop.chiede && !st.scelta) {
-      avviso('Ciclo di visita: il programma ti chiede se il ciclo continua o se ne apre uno nuovo. Rispondi nel Riepilogo.', 'warn', 7000);
+      avviso('Ciclo di visita: il verbale resta bozza finché non rispondi se il ciclo continua o se ne apre uno nuovo. Il programma propone che ' + (_prop.proposta === 'nuovo' ? 'si apra un ciclo nuovo' : 'il ciclo continui') + (_prop.motivo ? ' (' + _prop.motivo + ')' : '') + '. Rispondi nel Riepilogo: eri tu in cantiere.', 'warn', 12000);
       if (typeof window.activateTab === 'function') window.activateTab(15);
       const b = $('ciclo-box'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return false;
     }
     if (st.scelta && st.scelta !== _prop.proposta && !st.motivo_tipo) {
-      avviso('Ciclo di visita: hai scelto contro la proposta del programma, scrivi il motivo.', 'warn', 7000);
+      avviso('Ciclo di visita: hai scelto contro la proposta del programma, quindi serve il motivo, che resta scritto e lo rilegge il Coordinatore. Scrivilo nel Riepilogo.', 'warn', 10000);
       if (typeof window.activateTab === 'function') window.activateTab(15);
       return false;
     }
