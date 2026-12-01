@@ -50,6 +50,26 @@ assert.strictEqual(F.serieProposta(), true);
 ctx.vGet = (id) => ({ 'f-tipo': '9', 'f-prot-int': '' })[id] || '';
 assert.strictEqual(JSON.stringify(F.campi()), JSON.stringify({ fp_motivo_tipo: null, fp_motivo: null, fp_serie_proposta: false }), 'se il tipo non è più ordinario i campi non partono');
 assert.strictEqual(F.pronto(), true, 'e il salvataggio non si ferma');
+/* (01/12/2026) visita ordinaria su un cantiere mai controllato: prima del salvataggio si controlla (Caon, 17/11) */
+ctx.vGet = (id) => ({ 'f-tipo': '5', 'f-prot-int': '', 'f-cant-id': 'c9', 'f-data': '2026-11-17' })[id] || '';
+ctx.S.fd.fp = null; ctx.S.savedId = null; avvisi = [];
+let chiesti = []; ctx.sb = { rpc: (f, a) => { chiesti.push([f, a]); return Promise.resolve({ data: { fuori: false }, error: null }); } };
+assert.strictEqual(F.pronto(), false, 'non controllato: prima il controllo, poi si salva');
+assert.ok(avvisi.some((m) => /controllo se questa visita rispetta la procedura/.test(m)), 'e lo dice');
+assert.ok(chiesti.some(([f, a]) => f === 'fp_controllo' && a.p_cantiere_id === 'c9' && a.p_data === '2026-11-17'), 'il controllo parte subito, sul cantiere e la data del verbale');
+setTimeout(() => {
+  assert.strictEqual(F.pronto(), true, 'controllato e in regola: si salva');
+  /* un verbale riaperto è già passato dal database: non si ricontrolla */
+  ctx.vGet = (id) => ({ 'f-tipo': '5', 'f-prot-int': '', 'f-cant-id': 'c8', 'f-data': '2026-11-20' })[id] || '';
+  ctx.S.savedId = 'v8';
+  F.daSnap({ cantiere_id: 'c8', data_visita: '2026-11-20', visita_id: 'v8', fp_tipo: null });
+  assert.strictEqual(F.pronto(), true, 'verbale riaperto senza etichetta: si salva senza ricontrollare');
+  console.log('fuori-procedura (controllo prima del salvataggio): ok');
+}, 20);
+assert.ok(/document\.addEventListener\('change', \(e\) => \{\n    const id = e\.target && e\.target\.id;\n    if \(id !== 'f-tipo' && id !== 'f-data'\) return;/.test(js), 'il controllo si rifà quando cambiano tipologia o data');
+assert.ok(/function perche\(j, tipo, chiuso\)/.test(js) && /Perché esce l'avviso\./.test(js), 'l\'avviso dice il perché, con la regola');
+assert.ok(/ov\.id = 'fp-chiuso';/.test(js) && /Che cosa succede adesso\./.test(js) && /Il motivo del rientro non è stato scritto\./.test(js), 'a verbale chiuso una finestra spiega perché è fuori procedura, non un messaggio di pochi secondi');
+assert.ok(!/Verbale chiuso e segnato «fuori procedura» \(' \+ etichettaTipo/.test(js), 'il vecchio messaggio di sette secondi non c\'è più');
 /* badge e dettaglio */
 assert.ok(/in attesa del Coordinatore/.test(F.badge({ fp_tipo: 'archiviato' })), 'etichetta nell\'elenco');
 assert.strictEqual(F.badge({ fp_tipo: null }), '', 'niente etichetta se non è fuori procedura');

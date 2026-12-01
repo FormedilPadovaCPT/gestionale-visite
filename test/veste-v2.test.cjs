@@ -130,7 +130,24 @@ assert.ok(js.includes("#v2-azioni button.v2-verde{background:#95C22F") && js.inc
 assert.ok(js.includes("['btn-segnala-dash', '📍', 'Segnala cantiere', 'v2-arancio']") && js.includes("#v2-azioni button.v2-arancio{background:#e7500f"), '«Segnala cantiere» è arancione pieno, come il pulsante di prima');
 assert.ok(js.includes("if (o.dataset.v2Mostra !== undefined) return o.dataset.v2Mostra !== 'none';"), 'l’Asseverazione compare solo a chi è asseveratore: si guarda com’era il pulsante prima della veste');
 // in «Vedi come…» conta il tecnico guardato, non la segreteria che guarda (l'utente vedeva il riquadro blu anche per un non asseveratore)
-assert.ok(js.includes("if (simula() && Array.isArray(window.__assevEmails)) return ruolo() !== 'tecnico' && ruolo() !== 'coordinatore' ? false : window.__assevEmails.includes(diChi().email);") && html.includes(';window.__assevEmails=ASSEV_EMAILS'), 'in «Vedi come…» il riquadro Asseverazione segue il tecnico guardato');
+assert.ok(js.includes("if (simula() && lista) return ruolo() !== 'tecnico' && ruolo() !== 'coordinatore' ? false : lista.includes(diChi().email);") && html.includes(';window.__assevEmails=ASSEV_EMAILS'), 'in «Vedi come…» il riquadro Asseverazione segue il tecnico guardato');
+// (01/12/2026) per chi entra decide l'elenco degli asseveratori, non lo stato del pulsante visto dal primo menu: la chat del
+// team ridisegna il menu appena c'è l'accesso, e per i tecnici il pulsante risultava ancora nascosto (non lo vedevano più)
+assert.ok(js.includes("if (lista && !S().viewer && !S().docente) return lista.includes(email());"), 'il riquadro Asseverazione lo decide l’elenco degli asseveratori');
+assert.ok(js.indexOf("if (lista && !S().viewer && !S().docente) return lista.includes(email());") < js.indexOf("if (o.dataset.v2Mostra !== undefined) return o.dataset.v2Mostra !== 'none';"), 'e viene prima dello stato ricordato dal menu');
+{
+  /* la prova vera: il menu disegnato quando il pulsante era ancora nascosto non deve più togliere il riquadro */
+  const n0 = js.indexOf('const azioneVisibile = (id) => {');
+  const n1 = js.indexOf('function azioniDisegna()', n0);
+  const corpo = js.slice(n0, n1).replace('const azioneVisibile =', 'azioneVisibile =');
+  const pulsante = { dataset: { v2Mostra: 'none' }, style: { display: 'none' } };
+  const c = { window: { __assevEmails: ['tommaso.visentini@did.formedilpadova.it'] }, $: () => pulsante, simula: () => false, ruolo: () => 'tecnico', diChi: () => ({}), S: () => ({}), azioneVisibile: null };
+  c.email = () => 'tommaso.visentini@did.formedilpadova.it';
+  require('vm').runInNewContext(corpo, c);
+  assert.strictEqual(c.azioneVisibile('nav-assev'), true, 'un asseveratore vede il riquadro anche se il menu se l’era ricordato nascosto');
+  c.email = () => 'altro.tecnico@did.formedilpadova.it';
+  assert.strictEqual(c.azioneVisibile('nav-assev'), false, 'chi non è asseveratore non lo vede');
+}
 assert.ok(js.includes("azioniDisegna();   // anche quando in «Vedi come…» si cambia il tecnico guardato"), 'cambiando il tecnico guardato i riquadri si rifanno');
 assert.ok(html.includes('id="nav-assev"'), 'il riquadro preme il pulsante di sempre');
 // per chi è di sola lettura i tre pulsanti stanno sulla pagina: sulla Mappa quelli di sempre, in Direzione/Presidenza tre uguali

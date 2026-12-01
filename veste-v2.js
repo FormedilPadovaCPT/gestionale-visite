@@ -751,8 +751,13 @@ body.v2 .v2-scuro::placeholder{color:#888!important}
   const azioneVisibile = (id) => {
     const o = $(id); if (!o) return false;
     if (id === 'nav-assev') {
+      const lista = Array.isArray(window.__assevEmails) ? window.__assevEmails : null;
       // «Vedi come…»: conta il tecnico GUARDATO, non la segreteria che guarda (l'elenco degli asseveratori è quello dell'app)
-      if (simula() && Array.isArray(window.__assevEmails)) return ruolo() !== 'tecnico' && ruolo() !== 'coordinatore' ? false : window.__assevEmails.includes(diChi().email);
+      if (simula() && lista) return ruolo() !== 'tecnico' && ruolo() !== 'coordinatore' ? false : lista.includes(diChi().email);
+      /* (01/12/2026) decide l'elenco degli asseveratori, non lo stato che il menu ha visto la prima volta. La chat del
+         team (chat-team.js) ridisegna il menu appena c'è l'accesso: per i tecnici capitava prima che l'accesso
+         mostrasse il pulsante, il menu se lo ricordava nascosto e il riquadro non compariva più (segnalato dai tecnici). */
+      if (lista && !S().viewer && !S().docente) return lista.includes(email());
       if (o.dataset.v2Mostra !== undefined) return o.dataset.v2Mostra !== 'none';
     }
     return o.style.display !== 'none';

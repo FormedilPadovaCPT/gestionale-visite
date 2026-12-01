@@ -79,26 +79,40 @@
     const b = $('fp-cambia'); if (b) b.onclick = () => apriAvviso(fp.info || null).catch((e) => console.warn('fuori procedura:', e));
   }
 
-  /* ── il controllo, chiamato quando si sceglie il cantiere (da autoAccCant) ── */
+  /* ── il controllo, chiamato quando si sceglie il cantiere (da autoAccCant) e, dal 01/12/2026, anche quando cambiano
+     tipologia o data: prima, chi sceglieva il cantiere e POI «Programmata» non veniva mai avvisato, e il database
+     segnava il verbale al salvataggio senza che il tecnico sapesse perché (Caon, visita del 17/11/2026). ── */
   let _ultimoChiesto = null;
+  let _controllato = null;   // la chiave dell'ultimo controllo arrivato (riuscito o no)
+  const chiaveControllo = (cantId, data, vid) => cantId + '|' + data + '|' + (vid || '');
+  if (document.addEventListener) document.addEventListener('change', (e) => {
+    const id = e.target && e.target.id;
+    if (id !== 'f-tipo' && id !== 'f-data') return;
+    const c = vg('f-cant-id');
+    if (c) controlla(c).catch((err) => console.warn('fuori procedura:', err));
+    else mostraStato();
+  });
   async function controlla(cantId) {
     const fd = S().fd || (window.S.fd = {});
     if (!cantId) { fd.fp = null; mostraStato(); return; }
     if (!ordinaria()) { mostraStato(); return; }
-    /* la bozza riaperta ha già la sua risposta: non si richiede */
-    if (fd.fp && fd.fp.cantiere === cantId) { mostraStato(); return; }
     const data = vg('f-data') || oggiIso();
+    /* la bozza riaperta ha già la sua risposta: non si richiede (finché non cambia la data della visita) */
+    if (fd.fp && fd.fp.cantiere === cantId && (!fd.fp.data || fd.fp.data === data)) { mostraStato(); return; }
     const vid = S().savedId || fd.visita_id || null;
-    const chiave = cantId + '|' + data + '|' + (vid || '');
+    const chiave = chiaveControllo(cantId, data, vid);
     if (_ultimoChiesto === chiave) return;
     _ultimoChiesto = chiave;
     const { data: j, error } = await window.sb.rpc('fp_controllo', { p_cantiere_id: cantId, p_data: data, p_visita_id: vid });
+    _controllato = chiave;   // anche se è fallito: il database rifà il controllo al salvataggio, non si blocca il tecnico
     if (error) {
       avviso('Non sono riuscito a controllare la procedura su questo cantiere (' + error.message + '). Il controllo lo rifà il database quando salvi.', 'warn', 8000);
       return;
     }
     if (!j || !j.fuori) { fd.fp = null; mostraStato(); return; }
-    fd.fp = { cantiere: cantId, tipo: j.tipo, rif: j.ultima && j.ultima.visita_id, info: j, motivo_tipo: null, motivo: '', serie: false, esito: null };
+    const prima = fd.fp && fd.fp.cantiere === cantId ? fd.fp : null;   // il motivo già scelto resta, se cambia solo la data
+    fd.fp = { cantiere: cantId, data, tipo: j.tipo, rif: j.ultima && j.ultima.visita_id, info: j, motivo_tipo: prima ? prima.motivo_tipo : null, motivo: prima ? prima.motivo : '', serie: prima ? prima.serie : false, esito: null };
+    if (prima && prima.motivo_tipo) { mostraStato(); return; }
     mostraStato();
     await apriAvviso(j);
   }
@@ -115,19 +129,40 @@
     return { tutti: [...scaduti, ...prossimi], scaduti: scaduti.length, prossimi: prossimi.length };
   }
 
+  /* ── il PERCHÉ, in parole: la regola, l'ultima visita, i giorni (01/12/2026, chiesto dall'utente: «che venga spiegato
+     il motivo per cui c'è questo avviso») — lo stesso testo nell'avviso prima del salvataggio e nella finestra a verbale
+     chiuso. «chiuso» = il verbale c'è già: si dice «è» invece di «sarebbe». ── */
+  function perche(j, tipo, chiuso) {
+    j = j || {};
+    const u = j.ultima || {};
+    const sarebbe = chiuso ? 'è' : 'sarebbe';
+    const ultima = u.data_visita
+      ? `Ultima visita a questo cantiere il <b>${esc(dIt(u.data_visita))}</b> (${esc(u.accesso || '?')}° accesso, IPC <b>${esc(u.ipc || 'NR')}</b>${u.tecnico ? ', ' + esc(u.tecnico) : ''}${u.nr_verbale ? ', verbale n. ' + esc(u.nr_verbale) : ''}).`
+      : 'Ultima visita a questo cantiere: non sono riuscito a leggerla.';
+    const visita = j.accesso_nuovo ? ` Questa ${sarebbe} la visita n. ${esc(j.accesso_nuovo)}.` : '';
+    if (tipo === 'archiviato') {
+      return `<h3 style="color:#b35c00">⚠️ Questo cantiere è archiviato dalla procedura</h3>
+        <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
+        <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> La procedura (Rev. 4, § 4.6) archivia il cantiere alla 2ª visita con IPC assente o basso, e dalla 3ª in poi se l'IPC non è alto: dopo si torna solo a una <b>fase di lavoro nuova</b>, e non prima di <b>${esc(j.finestra_gg || '?')} giorni</b> ${j.ceiv_attiva ? '(impresa principale iscritta C.E.I.V. e attiva)' : '(90 giorni: impresa principale non iscritta C.E.I.V., sospesa o cessata)'}. Dall'ultima visita ne sono passati <b>${esc(j.giorni_passati != null ? j.giorni_passati : '?')}</b>.${visita}</p>`;
+    }
+    return `<h3 style="color:#b35c00">⚠️ Rientro anticipato</h3>
+      <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
+      <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> Per la procedura il rientro su questo cantiere è previsto il <b>${esc(dIt(j.rientro_dovuto))}</b>${u.data_ritorno ? ' (la data scritta nel verbale precedente)' : ' (' + esc(j.rientro_giorni || '?') + ' giorni dopo l\'ultima visita)'}: questa visita cade più di sette giorni prima.${visita}</p>`;
+  }
+
   /* ── l'avviso ── */
   async function apriAvviso(j) {
     const fd = S().fd || {};
     const fp = fd.fp; if (!fp) return;
     j = j || fp.info || {};
-    const u = j.ultima || {};
+    // (01/12/2026) un verbale riaperto ha l'etichetta ma non i dettagli: si chiedono, così l'avviso dice il perché
+    if (!j.ultima && fp.cantiere) {
+      const r = await window.sb.rpc('fp_controllo', { p_cantiere_id: fp.cantiere, p_data: vg('f-data') || oggiIso(), p_visita_id: S().savedId || fd.visita_id || null });
+      if (!r.error && r.data) { j = r.data; fp.info = j; }
+    }
     const ov = document.createElement('div');
     ov.className = 'modal-overlay'; ov.id = 'fp-ov';
-    const testa = fp.tipo === 'archiviato'
-      ? `<h3 style="color:#b35c00">⚠️ Questo cantiere è archiviato dalla procedura</h3>
-         <p style="font-size:13px;line-height:1.5;margin:0 0 8px">Ultima visita il <b>${esc(dIt(u.data_visita))}</b> (${esc(u.accesso || '?')}° accesso, IPC <b>${esc(u.ipc || 'NR')}</b>${u.tecnico ? ', ' + esc(u.tecnico) : ''}): per la procedura non è previsto un rientro, se non a una <b>nuova fase di lavoro</b> dopo un tempo adeguato — <b>${esc(j.finestra_gg || '?')} giorni</b> ${j.ceiv_attiva ? 'per le imprese iscritte C.E.I.V.' : 'per le imprese non iscritte C.E.I.V. (o sospese, cessate)'}. Ne sono passati <b>${esc(j.giorni_passati)}</b>. Questa sarebbe la visita n. ${esc(j.accesso_nuovo || '?')}.</p>`
-      : `<h3 style="color:#b35c00">⚠️ Rientro anticipato</h3>
-         <p style="font-size:13px;line-height:1.5;margin:0 0 8px">Ultima visita il <b>${esc(dIt(u.data_visita))}</b> (${esc(u.accesso || '?')}° accesso, IPC <b>${esc(u.ipc || 'NR')}</b>${u.tecnico ? ', ' + esc(u.tecnico) : ''}): il rientro è previsto per il <b>${esc(dIt(j.rientro_dovuto))}</b>${u.data_ritorno ? ' (data scritta nel verbale)' : ' (' + esc(j.rientro_giorni) + ' giorni dalla visita)'} e oggi mancano più di sette giorni. Questa sarebbe la visita n. ${esc(j.accesso_nuovo || '?')}.</p>`;
+    const testa = perche(j, fp.tipo, false);
     ov.innerHTML = `<style>
       #fp-ov .fp-opz{display:flex;align-items:flex-start;gap:10px;margin:0 0 6px;padding:8px 10px;border:1px solid #e3e3e3;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;line-height:1.4;font-weight:400;color:#222;text-transform:none;letter-spacing:0;text-align:left}
       #fp-ov .fp-opz:hover{border-color:#e7500f}
@@ -188,6 +223,19 @@
   /* ── prima di salvare: con l'avviso aperto senza risposta, non si salva ── */
   function pronto() {
     const fp = S().fd && S().fd.fp;
+    /* (01/12/2026) visita ordinaria su un cantiere mai controllato con questa data: prima il controllo, poi si salva.
+       Altrimenti il database segnava il verbale da solo e il tecnico lo scopriva a cose fatte. */
+    const cant = vg('f-cant-id');
+    if (!fp && cant && ordinaria()) {
+      const chiave = chiaveControllo(cant, vg('f-data') || oggiIso(), S().savedId || (S().fd && S().fd.visita_id) || null);
+      if (_controllato !== chiave) {
+        avviso('Un momento: controllo se questa visita rispetta la procedura dei rientri. Poi premi di nuovo Salva.', 'warn', 6000);
+        _ultimoChiesto = null;
+        controlla(cant).then(() => { if (!(S().fd && S().fd.fp)) avviso('Controllo fatto: la visita rispetta la procedura dei rientri. Puoi salvare.', 'ok', 5000); })
+          .catch((e) => console.warn('fuori procedura:', e));
+        return false;
+      }
+    }
     if (!fp || !fp.tipo || !ordinaria()) return true;
     if (fp.motivo_tipo) return true;
     avviso('Questa visita è fuori procedura: scrivi il motivo del rientro prima di salvare.', 'warn', 7000);
@@ -205,8 +253,10 @@
   /* ── dallo snapshot (bozza riaperta, modifica) ── */
   function daSnap(snap) {
     if (!window.S) return;
+    // il verbale riaperto è già passato dal controllo del database con la sua data: non si rifà al salvataggio
+    if (snap && snap.cantiere_id && snap.data_visita) _controllato = chiaveControllo(snap.cantiere_id, String(snap.data_visita).slice(0, 10), snap.visita_id || null);
     if (!snap || !snap.fp_tipo) { window.S.fd.fp = null; mostraStato(); return; }
-    window.S.fd.fp = { cantiere: snap.cantiere_id || null, tipo: snap.fp_tipo, rif: snap.fp_rif_visita_id || null, info: null,
+    window.S.fd.fp = { cantiere: snap.cantiere_id || null, data: snap.data_visita ? String(snap.data_visita).slice(0, 10) : null, tipo: snap.fp_tipo, rif: snap.fp_rif_visita_id || null, info: null,
       motivo_tipo: snap.fp_motivo_tipo || null, motivo: snap.fp_motivo || '', serie: !!snap.fp_serie_proposta, esito: snap.fp_esito || null };
     mostraStato();
   }
@@ -214,13 +264,33 @@
   /* ── dopo la chiusura: che cosa ha deciso il database ── */
   async function dopoChiusura(vid) {
     if (!vid) return;
-    const { data: v, error } = await window.sb.from('visite').select('fp_tipo,fp_motivo_tipo,fp_lavorazioni_uguali').eq('visita_id', vid).maybeSingle();
+    const { data: v, error } = await window.sb.from('visite').select('fp_tipo,fp_motivo_tipo,fp_motivo,fp_lavorazioni_uguali,cantiere_id,data_visita').eq('visita_id', vid).maybeSingle();
     if (error || !v || !v.fp_tipo) return;
-    if (v.fp_motivo_tipo === 'fase_nuova' && v.fp_lavorazioni_uguali === true) {
-      avviso('⚠️ Hai scritto «fase di lavoro nuova», ma le lavorazioni sono le stesse della visita precedente: il coordinatore lo vede.', 'warn', 10000);
-    } else {
-      avviso('Verbale chiuso e segnato «fuori procedura» (' + etichettaTipo(v.fp_tipo) + '): il Coordinatore lo approva o no.', 'warn', 7000);
+    /* (01/12/2026) non più un messaggio di sette secondi: una finestra che dice PERCHÉ il verbale è fuori procedura
+       (la regola, l'ultima visita, i giorni) e che cosa succede adesso. Franco Caon aveva visto il messaggio senza
+       capire a che cosa si riferisse. */
+    let j = null;
+    if (v.cantiere_id && v.data_visita) {
+      const r = await window.sb.rpc('fp_controllo', { p_cantiere_id: v.cantiere_id, p_data: String(v.data_visita).slice(0, 10), p_visita_id: vid });
+      if (!r.error) j = r.data;
     }
+    const motivo = v.fp_motivo_tipo
+      ? `Il motivo che hai scritto: <b>${esc(etichettaMotivo(v.fp_motivo_tipo))}</b>${v.fp_motivo ? ' — ' + esc(v.fp_motivo) : ''}.`
+      : '<b style="color:#c0392b">Il motivo del rientro non è stato scritto.</b> Se c\'era (una fase di lavoro nuova, un\'impresa nuova, una richiesta dell\'impresa o del committente, un rischio notato passando), scrivilo al Coordinatore nella chat del team o per mail: è lui che decide.';
+    const lavorazioni = v.fp_motivo_tipo === 'fase_nuova' && v.fp_lavorazioni_uguali === true
+      ? '<p style="font-size:13px;line-height:1.5;margin:0 0 8px;color:#c0392b">⚠️ Hai scritto «fase di lavoro nuova», ma le lavorazioni del verbale sono le stesse della visita precedente: il Coordinatore lo vede.</p>' : '';
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay'; ov.id = 'fp-chiuso';
+    ov.innerHTML = `<div class="modal-box" style="max-width:560px">
+      <p style="font-size:13px;margin:0 0 6px;color:#565c66"><b>Verbale chiuso e inviato come sempre</b>, ma il database l'ha segnato <b>«fuori procedura»</b>.</p>
+      ${perche(j, v.fp_tipo, true)}
+      ${lavorazioni}
+      <p style="font-size:13px;line-height:1.5;margin:0 0 8px">${motivo}</p>
+      <p style="font-size:12px;color:#666;line-height:1.5;margin:0 0 12px"><b>Che cosa succede adesso.</b> Il verbale è valido, è uscito come sempre e l'accesso conta. Nell'app resta segnato «fuori procedura» finché il Coordinatore lo approva o no, dalla Zona Coordinatore; l'esito lo ricevi tu. Il segno è interno: non va sul PDF né all'impresa.</p>
+      <div style="text-align:right"><button type="button" class="btn-primary" id="fp-chiuso-ok">Ho capito</button></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const ok = ov.querySelector('#fp-chiuso-ok'); if (ok) ok.onclick = () => ov.remove();
   }
 
   /* ── la mail all'impresa: la serie proposta ── */
