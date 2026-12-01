@@ -1649,6 +1649,22 @@
         "studio",
         "professionista"
       ]
+    },
+    {
+      "id": "segr.vs-tipo",
+      "app": "segreteria",
+      "classe": "dato",
+      "fonte": {
+        "tipo": "html",
+        "file": "js/visite.js",
+        "id": "vs-tipo"
+      },
+      "tabella": "s_visite_richieste",
+      "colonna": "tipo_richiesta",
+      "voci": [
+        "visita",
+        "serie"
+      ]
     }
   ],
   "segreteria_gia_presenti": [

@@ -55,5 +55,6 @@ insert into public.s_tendine_registro (id, app, dove, tabella, colonna, voci) va
   ('segr.fc-origine', 'segreteria', 'js/corsi.js ORIGINI', 's_corsi', 'origine_tipo', array['progetto_finanziato', 'richiesta_impresa', 'conferenza', 'ufficio']::text[]),
   ('segr.dtf-tipo', 'segreteria', 'js/documenti-tecnici.js dtf-tipo', 's_doc_tecnico', 'tipo', array['attestato', 'aggiornamento', 'docenza', 'riconoscimento', 'da_confermare']::text[]),
   ('segr.dti-tipo', 'segreteria', 'js/documenti-tecnici.js dti-tipo', 's_doc_tecnico', 'tipo', array['attestato', 'aggiornamento', 'docenza', 'riconoscimento', 'da_confermare']::text[]),
-  ('segr.cons-n-tipo', 'segreteria', 'js/consulenti-impresa.js TIPI', 'consulenti', 'tipo', array['', 'studio', 'professionista']::text[]);
+  ('segr.cons-n-tipo', 'segreteria', 'js/consulenti-impresa.js TIPI', 'consulenti', 'tipo', array['', 'studio', 'professionista']::text[]),
+  ('segr.vs-tipo', 'segreteria', 'js/visite.js vs-tipo', 's_visite_richieste', 'tipo_richiesta', array['visita', 'serie']::text[]);
 commit;
