@@ -131,4 +131,15 @@ if (seg) {
   console.log('fuori-procedura: repo segreteria non presente, colonna non controllata');
 }
 
+/* (02/12/2026) il numero di accesso è quello scritto sul verbale, come nello scadenzario (calcRientroFormedil
+   con v.acc_cant), nel promemoria del lunedì e nella lettera di incarico: prima si contavano le visite e la 0117
+   di Caon usciva «fuori procedura» su un cantiere che lo scadenzario dava come rientro dovuto */
+const sql1202 = fs.readFileSync(path.join(dir, 'supabase', 'sql', '2026_12_02_fuori_procedura_accesso_del_verbale.sql'), 'utf8');
+const corpoCI = sql1202.slice(sql1202.indexOf('function public.fp_controllo_int'), sql1202.indexOf('function public.fp_rientri_dovuti'));
+const corpoRD = sql1202.slice(sql1202.indexOf('function public.fp_rientri_dovuti'));
+assert.ok(/n_acc := coalesce\(nullif\(nullif\(regexp_replace\(coalesce\(u\.acc_cant::text, ''\)/.test(corpoCI), 'fp_controllo_int legge acc_cant');
+assert.ok(!/count\(\*\) into n_acc/.test(corpoCI), 'fp_controllo_int non conta più le visite per la regola');
+assert.ok(/regexp_replace\(coalesce\(u\.acc_cant::text, ''\)[^\n]*as n,/.test(corpoRD), 'fp_rientri_dovuti legge acc_cant');
+assert.ok(/calcRientroFormedil\(v\.data_visita, v\.acc_cant, ipc\)/.test(html), 'lo scadenzario legge acc_cant: se cambia, cambiano anche queste due');
+
 console.log('fuori-procedura: ok');
