@@ -61,17 +61,23 @@ function ambienteCoord(src, { conti, errore, navNascosto, coordPage = true }) {
   const letture = [], rpc = [];
   const q = (tabella) => {
     const filtri = [];
-    const risposta = () => (errore === tabella ? { count: null, error: { message: 'canceling statement due to statement timeout' } } : { count: conti[tabella], error: null });
+    let tetto = Infinity;
+    const risposta = () => (errore === tabella ? { count: null, data: null, error: { message: 'canceling statement due to statement timeout' } }
+      : { count: conti[tabella], data: Array.from({ length: Math.min(conti[tabella] || 0, tetto) }, (_, i) => ({ id: i + 1 })), error: null });
     const o = {
       select: (c, opz) => { filtri.push(['select', c, opz && opz.head]); return o; },
       in: (k, v) => { filtri.push(['in', k, v.join(',')]); return o; },
       not: (k, op, v) => { filtri.push(['not', k, op, v]); return o; },
       eq: (k, v) => { filtri.push(['eq', k, v]); return o; },
+      limit: (n) => { filtri.push(['limit', n]); tetto = n; return o; },
       then: (ok, ko) => { letture.push({ tabella, filtri }); return Promise.resolve(risposta()).then(ok, ko); },
     };
     return o;
   };
-  const sb = { from: q, rpc: async (f) => { rpc.push(f); await pausa(5); return { data: f === 'is_segreteria', error: null }; } };
+  /* (02/12/2026) le fatture si contano se un verbale le ferma: qui la 1 due volte e la 2, cioè due fatture */
+  const sb = { from: q, rpc: async (f, arg) => { rpc.push(f); await pausa(5);
+    if (f === 'fattura_questioni_aperte') return { data: [1, 1, 2].filter((id) => arg.p_fatture.includes(id)).map((id) => ({ fattura_id: id })), error: null };
+    return { data: f === 'is_segreteria', error: null }; } };
   const document = { getElementById: (id) => el[id] || null, createElement: () => finto('x'), head: { appendChild() {} } };
   const ctx = { console, setTimeout, document, sb, S: { user: { email: 'cptpd@did.formedilpadova.it' } }, isCoordPageUser: () => coordPage, toast() {} };
   ctx.window = ctx;
@@ -82,15 +88,16 @@ async function provaZona(src) {
   const a = ambienteCoord(src, { conti: { s_fatture_tecnici: 55, s_cantieri_critici: 3, s_decisioni: 2 } });
   assert.strictEqual(typeof a.conta, 'function', 'cantieri-critici-coord.js espone contaZonaCoord');
   const [n] = await Promise.all([a.conta(), a.conta()]);
-  assert.deepStrictEqual({ ...n }, { fatture: 40, critici: 3, decise: 2 }, 'fatture e critici al massimo 40, come i riquadri; decise tutte');
-  assert.deepStrictEqual(a.rpc.slice().sort(), ['is_coordinatore', 'is_segreteria'], 'il «posso vedere» si chiede UNA volta anche da due conteggi insieme');
+  assert.deepStrictEqual({ ...n }, { fatture: 2, critici: 3, decise: 2 }, 'fatture: quelle ferme per un verbale, contate una volta; critici al massimo 40; decise tutte');
+  assert.deepStrictEqual(a.rpc.filter((f) => f.startsWith('is_')).sort(), ['is_coordinatore', 'is_segreteria'], 'il «posso vedere» si chiede UNA volta anche da due conteggi insieme');
   const per = (t) => a.letture.filter((x) => x.tabella === t);
   assert.strictEqual(a.letture.length, 6, 'tre conteggi per giro, niente altro (due giri qui)');
-  assert.ok(per('s_fatture_tecnici').every((x) => x.filtri.some((f) => f[0] === 'in' && f[1] === 'stato' && f[2] === 'ricevuta,verificata,standby') && x.filtri.some((f) => f[0] === 'select' && f[2] === true)), 'fatture: le stesse di loadFattureCoord, solo contate');
+  assert.ok(per('s_fatture_tecnici').every((x) => x.filtri.some((f) => f[0] === 'in' && f[1] === 'stato' && f[2] === 'ricevuta,verificata,standby') && x.filtri.some((f) => f[0] === 'limit' && f[1] === 40)), 'fatture: le stesse di loadFattureCoord, al massimo 40');
+  assert.strictEqual(a.rpc.filter((f) => f === 'fattura_questioni_aperte').length, 2, 'e i blocchi chiesti al database, una volta per giro');
   assert.ok(per('s_cantieri_critici').every((x) => x.filtri.some((f) => f[0] === 'not' && f[1] === 'stato' && f[3] === '(chiuso,annullato)')), 'critici: non chiusi né annullati, come carica()');
   assert.ok(per('s_decisioni').every((x) => x.filtri.some((f) => f[0] === 'eq' && f[1] === 'stato' && f[2] === 'decisa')), 'decisioni: quelle decise, da prendere in carico');
-  assert.ok(/Zona Coordinatore<\/strong> ti aspettano: <strong>40<\/strong> fatture da approvare/.test(a.el['dash-coord-avviso'].innerHTML), 'il riquadro su Oggi dice i numeri');
-  assert.ok(/>45</.test(a.el['nav-admin'].innerHTML), 'e il pulsante del menu porta il totale');
+  assert.ok(/Zona Coordinatore<\/strong> ti aspettano: <strong>2<\/strong> fatture ferme per verbali da sistemare/.test(a.el['dash-coord-avviso'].innerHTML), 'il riquadro su Oggi dice i numeri');
+  assert.ok(/>7</.test(a.el['nav-admin'].innerHTML), 'e il pulsante del menu porta il totale');
 
   const k = ambienteCoord(src, { conti: { s_fatture_tecnici: 0, s_cantieri_critici: 0, s_decisioni: 0 }, errore: 's_decisioni' });
   const nk = await k.conta();

@@ -226,8 +226,6 @@ window.AIUTO_TESTI = {
   'qr-servizi-invia': 'Manda all\'impresa il link del portale servizi per mail, invece di far inquadrare il QR.',
 
   /* ── coordinatore ── */
-  't:approva': 'Approva la fattura del tecnico: passa all\'Amministrazione per il mandato di pagamento. Prima l\'app controlla i verbali della fattura: non si approva se uno ha una segnalazione aperta, o se il controllo lo segnala e non hai ancora deciso.',
-  't:stand-by': 'Ferma la fattura: il mandato non viene generato finché non risolvi con il tecnico. Il motivo resta scritto.',
   't:aggiorna statistiche': 'Ricalcola i contatori sul periodo scelto.',
   't:pubblica': 'Pubblica l\'avviso in bacheca: tutti i tecnici lo vedono in cima alla Dashboard, e chi ha le notifiche riceve un avviso.',
   'adm-prom-send': 'Manda adesso il promemoria ai tecnici selezionati.',

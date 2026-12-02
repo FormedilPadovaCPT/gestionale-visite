@@ -606,7 +606,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
       <div id="dash-segnala-wrap" style="margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn-primary" id="btn-segnala-dash" style="flex:2;min-width:220px;padding:12px;font-size:15px;border-radius:10px">&#128205; Segnala un cantiere attivo</button><button id="btn-diniego-dash" title="Segnala alla segreteria che ti è stato negato l'accesso a un cantiere" style="flex:2;min-width:220px;padding:12px;font-size:15px;border-radius:10px;background:#fff;border:2px solid #c0392b;color:#c0392b;font-weight:600;cursor:pointer">&#128683; Accesso negato al cantiere</button><button id="btn-qr-servizi" title="Mostra il QR del portale servizi a chi è in cantiere" style="flex:1;min-width:160px;padding:12px;font-size:15px;border-radius:10px;background:#fff;border:2px solid #e7500f;color:#e7500f;font-weight:600;cursor:pointer">&#128241; QR servizi CPT</button><button id="btn-servizi-cpt" style="flex:1;min-width:180px;padding:12px;font-size:15px;border-radius:10px;background:#95C22F;border:1px solid #7aa527;color:#fff;font-weight:600;cursor:pointer" onclick="window.open('https://formedilpadovacpt.github.io/servizi/','_blank')">Vai ai servizi CPT ↗</button></div>
       <div id="avvisi-banner"></div>
       <div id="dash-autorizzazioni" style="display:none;margin-bottom:14px"></div>
-      <!-- fatture da approvare e cantieri critici stanno nella Zona Coordinatore
+      <!-- fatture ferme per verbali da sistemare e cantieri critici stanno nella Zona Coordinatore
            (17/09/2026): qui resta solo l'avviso che c'e' qualcosa da guardare -->
       <div id="dash-coord-avviso" style="display:none;margin-bottom:14px"></div>
       <!-- notifiche sul telefono e installazione dell'app (notifiche.js) -->
@@ -1377,6 +1377,12 @@ tr.row-detail-hover:hover td{background:#fff3ed}
       <div class="dash-row-2">
         <div class="card"><h3>IPC per n° accesso al cantiere</h3><div class="chbox" style="height:240px"><canvas id="ch-accesso"></canvas></div></div>
         <div class="card"><h3>NC+ / NC− / OSS per macroarea (10 aree) <span style="font-weight:400;font-size:11px;color:#999">· clic sui numeri per l'elenco cantieri</span></h3><div id="tbl-macro" style="overflow-x:auto;max-height:265px;overflow-y:auto"></div></div>
+      </div>
+      <!-- 02/12/2026, chiesto dall'utente: con i cicli di visita (dal 1° ottobre 2026) l'IPC si legge anche
+           sulla visita del ciclo (1ª, 2ª, 3ª), non solo sul numero di accesso al cantiere, che continua sempre -->
+      <div class="dash-row-2">
+        <div class="card"><h3>IPC per visita del ciclo <span style="font-weight:400;color:#888;font-size:12px">(dal 1° ottobre 2026)</span></h3><div class="chbox" style="height:240px"><canvas id="ch-ciclo"></canvas></div><p id="ch-ciclo-nota" style="font-size:11px;color:#888;margin:6px 0 0"></p></div>
+        <div class="card"><h3>IPC per visita del ciclo, in percentuale</h3><div id="tbl-ciclo" style="overflow-x:auto"></div></div>
       </div>
       <div class="dash-row-2">
         <div class="card"><h3>Andamento dell'IPC mese per mese <span style="font-weight:400;color:#888;font-size:12px">(colonne: visite per IPC · linea: % alto + medio)</span></h3><div class="chbox" style="height:240px"><canvas id="ch-ipcmesi"></canvas></div></div>
@@ -3290,98 +3296,72 @@ async function loadAutorizzazioni(){
   box.style.display=''
 }
 
-// ── FATTURE DEI TECNICI DA APPROVARE (coordinatore) ──
-// La segreteria registra la fattura nell'app segreteria (modulo
-// «Incarichi e fatture tecnici», 04/09/2026); il coordinatore la
-// approva qui SOLO se tutte le attivita' del mese sono a posto, oppure
-// la mette in stand-by con un motivo: il mandato non parte finche' non
-// si risolve (regola del controllo verbali, 07/08/2026). Visibile a
-// Nicola e alla segreteria; la decisione passa dalla RPC
-// s_fattura_decisione, che scrive chi e quando.
+// ── FATTURE DEI TECNICI FERME PER VERBALI DA SISTEMARE (coordinatore) ──
+// (02/12/2026, deciso dall'utente) Il Coordinatore NON approva la fattura:
+// chiude i verbali che la fermano (questione aperta, verbale riaperto,
+// visita fuori procedura da decidere) da «Verbali da sistemare» e da
+// «Visite fuori procedura». Quando niente la ferma, la approva la
+// segreteria e la mette in mandato. Prima qui c'erano «Approva» e
+// «Stand-by» (04/09/2026): la RPC s_fattura_decisione ora li rifiuta a chi
+// non è segreteria, e un pulsante che il server rifiuta non si disegna.
+// Il riquadro mostra solo le fatture che un verbale ferma; le altre non
+// chiedono niente al Coordinatore.
 async function loadFattureCoord(){
   const box=$('dash-fatture')
   if(!box)return
   if(typeof isCoordPageUser!=='function'||!isCoordPageUser()){box.style.display='none';return}
+  const esc_=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  const errore=(cosa,e)=>{
+    /* lettura fallita ≠ nessuna fattura ferma: si dice, non si nasconde */
+    box.innerHTML=`<div class="card" style="border-left:4px solid #c0392b"><h3>&#128182; Fatture ferme per verbali da sistemare</h3><p style="font-size:12px;color:#c0392b;margin:4px 0">Non sono riuscito a leggere ${cosa} (${esc_(e?.message||e)}): ricarica la pagina prima di concludere che non ce ne sono.</p></div>`
+    box.style.display=''
+  }
   let righe=[]
   try{
     const{data,error}=await sb.from('s_fatture_tecnici')
-      .select('id,tecnico_nome,numero,data_fattura,data_ricevimento,importo,stato,standby_motivo,incarico_mensile_id,note')
+      .select('id,tecnico_nome,numero,data_fattura,importo,stato,standby_motivo')
       .in('stato',['ricevuta','verificata','standby']).order('id',{ascending:false}).limit(40)
     if(error)throw error
     righe=data||[]
-  }catch(_e){
-    /* lettura fallita ≠ nessuna fattura da approvare: si dice, non si nasconde */
-    box.innerHTML=`<div class="card" style="border-left:4px solid #c0392b"><h3>&#128182; Fatture dei tecnici da approvare</h3><p style="font-size:12px;color:#c0392b;margin:4px 0">Non sono riuscito a leggere le fatture da approvare (${String(_e?.message||_e).replace(/&/g,'&amp;').replace(/</g,'&lt;')}): ricarica la pagina prima di concludere che non ce ne sono.</p></div>`
-    box.style.display='';return
-  }
+  }catch(_e){errore('le fatture dei tecnici',_e);return}
   if(!righe.length){box.style.display='none';return}
-  const nPrest={}
-  let errPrest=''
-  try{
-    const{data:pp,error:ePP}=await sb.from('s_prestazioni').select('fattura_id,importo').in('fattura_id',righe.map(r=>r.id))
-    if(ePP)throw ePP
-    ;(pp||[]).forEach(p=>{const k=nPrest[p.fattura_id]||(nPrest[p.fattura_id]={n:0,netto:0});k.n++;k.netto+=Number(p.importo||0)})
-  }catch(_e){errPrest=_e?.message||String(_e)}
-  /* (20/10/2026) i verbali con una questione aperta fermano il pagamento: lo dice il database
-     (fattura_questioni_aperte, e il trigger che rifiuta l'approvazione) */
+  /* che cosa ferma ciascuna: lo dice il database (fattura_questioni_aperte, la
+     stessa che il trigger usa per rifiutare approvazione e mandato) */
   const blocchi={}
-  let errBlocchi=''
   try{
     const{data:bb,error:eBB}=await sb.rpc('fattura_questioni_aperte',{p_fatture:righe.map(r=>r.id)})
     if(eBB)throw eBB
     ;(bb||[]).forEach(b=>(blocchi[b.fattura_id]=blocchi[b.fattura_id]||[]).push(b))
-  }catch(_e){errBlocchi=_e?.message||String(_e)}
+  }catch(_e){errore('i verbali che fermano le fatture',_e);return}
+  /* e i verbali che il controllo segnala senza una decisione del Coordinatore (fatto passare o
+     segnalato): quel controllo sta nel browser (controllo-verbale.js), il database non lo vede.
+     Prima girava al clic su «Approva»; ora qui, una fattura alla volta per non caricare il database. */
+  const daDecidere={},nonControllate={}
+  for(const r of righe){
+    try{
+      if(!window.QuestioniVerbali)throw new Error('pagina non aggiornata, ricaricala')
+      const k=await window.QuestioniVerbali.controllaFattura(r.id)
+      if(k.nonDecisi.length)daDecidere[r.id]=k.nonDecisi
+    }catch(_e){nonControllate[r.id]=_e?.message||String(_e)}
+  }
+  const ferme=righe.filter(r=>(blocchi[r.id]||[]).length||daDecidere[r.id]||nonControllate[r.id])
+  if(!ferme.length){box.style.display='none';return}
   const dIt=s=>s?String(s).slice(0,10).split('-').reverse().join('/'):''
   const eur=n=>Number(n||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})
-  const esc_=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
-  const badge=st=>st==='standby'?'<span style="background:#fdeaea;color:#c0392b;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600">STAND-BY</span>'
-    :st==='verificata'?'<span style="background:#e8f5e0;color:#2d7a06;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600">verificata dalla segreteria</span>'
-    :'<span style="background:#fff3e0;color:#b35c00;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600">ricevuta</span>'
-  const riga=r=>{
-    const k=nPrest[r.id]||{n:0,netto:0}
-    return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid #f0e6dd">
-      <strong style="font-size:12px">${esc_(r.tecnico_nome)}</strong>${badge(r.stato)}
-      <span style="font-size:12px;color:#444;flex:1;min-width:220px">fattura n&deg; <strong>${esc_(r.numero||'?')}</strong>${r.data_fattura?' del '+dIt(r.data_fattura):''} &middot; ricevuta ${dIt(r.data_ricevimento)} &middot; <strong>${eur(r.importo)} &euro;</strong> &middot; ${errPrest?'<span style="color:#c0392b">prestazioni non lette</span>':`${k.n} prestazioni (netto ${eur(k.netto)})`}${r.stato==='standby'&&r.standby_motivo?`<br><span style="color:#c0392b">Stand-by: ${esc_(r.standby_motivo)}</span>`:''}${r.note?`<br><span style="color:#888">${esc_(r.note)}</span>`:''}</span>
-      ${(blocchi[r.id]||[]).length?`<span style="flex-basis:100%;font-size:12px;color:#c0392b">&#9940; Non pu&ograve; andare in pagamento: ${(blocchi[r.id]||[]).map(b=>`<strong>${esc_(b.nr_verbale||'')}</strong> (${esc_(b.motivo)})`).join(', ')}. Si chiude qui sotto, da &laquo;Verbali da sistemare&raquo; o da &laquo;Visite fuori procedura&raquo;.</span>`:''}
-      <button class="btn-primary btn-sm" onclick="fattDecidi(${r.id},'approvata')"${(blocchi[r.id]||[]).length?' disabled':''}>&#9989; Approva</button>
-      ${r.stato!=='standby'?`<button class="btn-outline btn-sm" onclick="fattDecidi(${r.id},'standby')">&#9208; Stand-by</button>`:''}
-      <a href="https://formedilpadovacpt.github.io/segreteria/#fattura-${r.id}" target="_blank" rel="noopener" style="font-size:12px;font-weight:600;color:var(--orange,#e7500f);text-decoration:none">dettaglio &#8599;</a>
+  const riga=r=>`<div data-fatt-ferma="${r.id}" style="padding:7px 0;border-top:1px solid #f0e6dd;font-size:12px;color:#444">
+      <strong>${esc_(r.tecnico_nome)}</strong> &middot; fattura n&deg; <strong>${esc_(r.numero||'?')}</strong>${r.data_fattura?' del '+dIt(r.data_fattura):''} &middot; ${eur(r.importo)} &euro;${r.stato==='standby'?` &middot; <span style="color:#c0392b">in stand-by: ${esc_(r.standby_motivo)}</span>`:''}
+      ${(blocchi[r.id]||[]).length?`<div style="color:#c0392b;margin-top:3px">&#9940; La fermano: ${blocchi[r.id].map(b=>`<strong>${esc_(b.nr_verbale||'')}</strong> (${esc_(b.motivo)})`).join(', ')}</div>`:''}
+      ${daDecidere[r.id]?`<div style="color:#b35c00;margin-top:3px">&#9888;&#65039; Da decidere (il controllo li segnala, falli passare o segnalali al tecnico): ${daDecidere[r.id].map(x=>`<strong>${esc_(x.visita.nr_verbale||'')}</strong> (${esc_(x.avvisi.map(a=>a.testo).join(' / '))})`).join(', ')}</div>`:''}
+      ${nonControllate[r.id]?`<div style="color:#c0392b;margin-top:3px">Non sono riuscito a controllare i verbali segnalati dal controllo (${esc_(nonControllate[r.id])}): guardali in &laquo;Verbali da sistemare&raquo;.</div>`:''}
     </div>`
-  }
   box.innerHTML=`<div class="card" style="border-left:4px solid var(--orange,#e7500f)">
-    <h3>&#128182; Fatture dei tecnici da approvare <span style="color:#b35c00">&mdash; ${righe.length}</span></h3>
-    <p style="font-size:12px;color:#666;margin:4px 0 6px">Si approva solo se tutte le attivita' del mese sono a posto; altrimenti stand-by con il motivo, e il mandato non parte finche' non si risolve col tecnico.</p>
-    ${errBlocchi?`<p style="font-size:12px;color:#c0392b;margin:4px 0 6px">Non sono riuscito a leggere i verbali con questioni aperte (${esc_(errBlocchi)}): se una fattura ne ha, l'approvazione verr&agrave; rifiutata.</p>`:''}
-    ${errPrest?`<p style="font-size:12px;color:#c0392b;margin:4px 0 6px">Non sono riuscito a leggere le prestazioni collegate (${esc_(errPrest)}): il numero di prestazioni e il netto non sono disponibili, controllali nel dettaglio prima di approvare.</p>`:''}
-    ${righe.map(riga).join('')}
+    <h3>&#128182; Fatture ferme per verbali da sistemare <span style="color:#b35c00">&mdash; ${ferme.length}</span></h3>
+    <p style="font-size:12px;color:#666;margin:4px 0 6px">La fattura non la approvi tu: la approva la segreteria quando nessun verbale la ferma. A te tocca chiudere questi verbali, qui sotto in &laquo;Verbali da sistemare&raquo; (fai passare o segnala al tecnico) o in &laquo;Visite fuori procedura&raquo; (approvi o no). Chiusi tutti, la fattura pu&ograve; andare in mandato.</p>
+    ${ferme.map(riga).join('')}
   </div>`
   box.style.display=''
 }
-async function fattDecidi(id,esito){
-  let motivo=null
-  if(esito==='standby'){
-    motivo=prompt('Motivo dello stand-by (anomalia da risolvere col tecnico):');if(motivo===null)return
-    motivo=motivo.trim()
-    if(motivo.length<5){toast('Scrivi il motivo dello stand-by: e\u2019 la riga che rileggeranno il tecnico e la segreteria','warn');return}
-  }
-  /* (20/10/2026) prima di approvare: ogni verbale che il controllo segnala deve avere una decisione
-     del Coordinatore (fatto passare o segnalato), e nessuna segnalazione dev'essere aperta */
-  if(esito==='approvata'){
-    if(!window.QuestioniVerbali){toast('Pagina non aggiornata: ricarica prima di approvare','err');return}
-    let k
-    try{k=await window.QuestioniVerbali.controllaFattura(id)}
-    catch(e){toast('Non sono riuscito a controllare i verbali della fattura ('+(e.message||e)+'): riprova prima di approvare','err',9000);return}
-    if(k.aperte.length){alert('La fattura non può ancora andare in pagamento: questi verbali hanno una segnalazione aperta.\n\n'+k.aperte.map(q=>'• '+(q.nr_verbale||'')).join('\n')+'\n\nChiudila dal riepilogo «Verbali da sistemare» (Risolta o Fai passare).');return}
-    if(k.nonDecisi.length){alert('Prima di approvare decidi su questi verbali, che il controllo segnala: falli passare o segnalali al tecnico dal riepilogo «Verbali da sistemare».\n\n'+k.nonDecisi.map(x=>'• '+(x.visita.nr_verbale||'')+' — '+x.avvisi.map(a=>a.testo).join(' / ')).join('\n'));return}
-  }
-  if(esito==='approvata'&&!confirm('Approvi la fattura per il pagamento? Vuol dire che tutte le attivita\' del mese sono a posto.'))return
-  const{error}=await sb.rpc('s_fattura_decisione',{p_id:id,p_esito:esito,p_motivo:motivo||null})
-  if(error){toast('Non riuscito: '+error.message,'err');return}
-  toast(esito==='approvata'?'Fattura approvata: la segreteria la mette in mandato':'Fattura in stand-by: il mandato non parte','ok')
-  ;(window.aggiornaZonaCoord||loadFattureCoord)().catch(()=>{})
-}
 window.loadFattureCoord=loadFattureCoord
-window.fattDecidi=fattDecidi
 
 // ── VISITA STAGE FUORI PROVINCIA, SENZA VERBALE (tecnico) ──
 let _stageIncAperti=[]   // gli incarichi stage aperti del tecnico (21/09/2026)
@@ -6953,7 +6933,7 @@ async function loadStat(){
   // fetch visite con cantiere + impresa principale (paginato).
   // Default: SOLO esercizio corrente per un avvio veloce; lo storico completo
   // viene scaricato solo quando l'utente lo richiede dal menu esercizio.
-  const cols=`visita_id,data_visita,ipc,rlst_sn,acc_cant,tecnico_id,tipo_accesso,ipc_nc_plus,ipc_nc_minus,ipc_oss,cantiere_id,impresa_id,vis_tip_int,vis_tip_ope,vis_importo,cantieri(comune_nome,cantiere_tip_int,cantiere_tip_ope,cantiere_importo),visite_imprese_presenti(is_principale,tipo_imp,ruolo,impresa_id,imprese(impresa_nome,stato_cassa)),visite_cassa_foto(impresa_id,stato,fonte,iscritta_ceiv,riferimento)`
+  const cols=`visita_id,data_visita,ipc,rlst_sn,acc_cant,ciclo_visita,tecnico_id,tipo_accesso,ipc_nc_plus,ipc_nc_minus,ipc_oss,cantiere_id,impresa_id,vis_tip_int,vis_tip_ope,vis_importo,cantieri(comune_nome,cantiere_tip_int,cantiere_tip_ope,cantiere_importo),visite_imprese_presenti(is_principale,tipo_imp,ruolo,impresa_id,imprese(impresa_nome,stato_cassa)),visite_cassa_foto(impresa_id,stato,fonte,iscritta_ceiv,riferimento)`
   let rows=[],from=0
   for(;;){
     let _q=sb.from('visite').select(cols).eq('elimina',0).order('data_visita',{ascending:true}).range(from,from+999)
@@ -6972,7 +6952,7 @@ async function loadStat(){
     return{
       vid:r.visita_id, data:r.data_visita,
       ipc:(['ALTO','MEDIO','BASSO'].indexOf(r.ipc)>=0?r.ipc:'NR'),
-      rlst:!!r.rlst_sn, acc:+r.acc_cant||0, tec:r.tecnico_id, tipo:r.tipo_accesso, cid:r.cantiere_id||null,
+      rlst:!!r.rlst_sn, acc:+r.acc_cant||0, cv:(r.ciclo_visita!=null?+r.ciclo_visita:null), tec:r.tecnico_id, tipo:r.tipo_accesso, cid:r.cantiere_id||null,
       ncp:+r.ipc_nc_plus||0, ncm:+r.ipc_nc_minus||0, oss:+r.ipc_oss||0,
       /* 01/10/2026: intervento, opera e importo sono quelli della scheda del cantiere, come nel Report
          visite, nel report Osservatorio e nel file per il nazionale (datiCantiereStat) */
@@ -7072,6 +7052,7 @@ function applyDashFilters(){
   _dashRenderRlst(F)
   _dashRenderIpc(F)
   _dashRenderAccesso(F)
+  _dashRenderCiclo(F)
   _dashRenderProd(F)
   _dashRenderImprese(F)
   _dashRenderRuolo(F)
@@ -7154,6 +7135,35 @@ function _dashRenderAccesso(F){
   const g={};F.forEach(x=>{const k=lab(x.acc);(g[k]=g[k]||{NR:0,BASSO:0,MEDIO:0,ALTO:0})[x.ipc]++})
   const L=ord.filter(k=>g[k])
   _mkChart('ch-accesso',{type:'bar',plugins:[stackTotalPlugin],data:{labels:L,datasets:[{label:'Nessun Rilievo',data:L.map(k=>g[k].NR),backgroundColor:_DASH_C.nr},{label:'Basso',data:L.map(k=>g[k].BASSO),backgroundColor:_DASH_C.basso},{label:'Medio',data:L.map(k=>g[k].MEDIO),backgroundColor:_DASH_C.medio},{label:'Alto',data:L.map(k=>g[k].ALTO),backgroundColor:_DASH_C.alto}]},options:{layout:{padding:{top:20}},plugins:{legend:{position:'top'}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}})
+}
+
+/* IPC per visita del ciclo (02/12/2026, chiesto dall'utente). Il ciclo è il percorso di una-tre visite su
+   una fase del lotto (cicli-visita.js, dal 01/10/2026): la 2ª e la 3ª sono i ritorni. Le visite senza ciclo
+   (prima del 01/10/2026, o mai agganciate) non entrano nel grafico: si dice quante sono, non si nascondono.
+   Stesse classi e colori di «IPC per n° accesso al cantiere». */
+function _dashRenderCiclo(F){
+  const lab=n=>n>=4?'4ª e oltre':n+'ª visita'
+  const g={},ord=[];let senza=0
+  F.forEach(x=>{
+    if(!x.cv){senza++;return}
+    const k=lab(x.cv)
+    if(!g[k]){g[k]={n:Math.min(x.cv,4),NR:0,BASSO:0,MEDIO:0,ALTO:0};ord.push(k)}
+    g[k][x.ipc]++
+  })
+  const L=ord.sort((a,b)=>g[a].n-g[b].n)
+  _mkChart('ch-ciclo',{type:'bar',plugins:[stackTotalPlugin],data:{labels:L,datasets:[{label:'Nessun Rilievo',data:L.map(k=>g[k].NR),backgroundColor:_DASH_C.nr},{label:'Basso',data:L.map(k=>g[k].BASSO),backgroundColor:_DASH_C.basso},{label:'Medio',data:L.map(k=>g[k].MEDIO),backgroundColor:_DASH_C.medio},{label:'Alto',data:L.map(k=>g[k].ALTO),backgroundColor:_DASH_C.alto}]},options:{layout:{padding:{top:20}},plugins:{legend:{position:'top'}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}})
+  const nota=$('ch-ciclo-nota')
+  if(nota)nota.textContent=!L.length
+    ?'Nessuna visita con il ciclo nel periodo scelto: i cicli ci sono dal 1° ottobre 2026.'
+    :(senza?senza+(senza===1?' visita senza ciclo (prima del 1° ottobre 2026 o non agganciata) non è contata.':' visite senza ciclo (prima del 1° ottobre 2026 o non agganciate) non sono contate.'):'')
+  const tb=$('tbl-ciclo');if(!tb)return
+  const pc=(a,b)=>b?(Math.round(a/b*1000)/10).toLocaleString('it-IT')+'%':'–'
+  let h='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;border-bottom:2px solid #eee;color:#565c66"><th style="padding:6px 8px">Visita del ciclo</th><th>Visite</th><th>Nessun rilievo</th><th>Basso</th><th>Medio</th><th>Alto</th><th>Alto + Medio</th></tr></thead><tbody>'
+  L.forEach(k=>{const r=g[k],t=r.NR+r.BASSO+r.MEDIO+r.ALTO
+    h+='<tr style="border-bottom:1px solid #f0f0f0"><td style="padding:6px 8px">'+k+'</td><td>'+t+'</td><td>'+pc(r.NR,t)+'</td><td>'+pc(r.BASSO,t)+'</td><td>'+pc(r.MEDIO,t)+'</td><td>'+pc(r.ALTO,t)+'</td><td style="font-weight:600;color:#d68910">'+pc(r.MEDIO+r.ALTO,t)+'</td></tr>'})
+  if(!L.length)h+='<tr><td colspan="7" style="padding:8px;color:#999">Nessun dato.</td></tr>'
+  h+='</tbody></table><p style="font-size:11px;color:#888;margin:6px 0 0">Ogni riga è al 100%: confronta come cambia l’IPC dalla prima visita ai ritorni, anche se i ritorni sono meno.</p>'
+  tb.innerHTML=h
 }
 
 function _dashRenderProd(F){
@@ -14513,7 +14523,7 @@ document.addEventListener('input',function(ev){
 <script src="stage-relazione.js?v=3"></script>
 <!-- accesso negato al cantiere: il tecnico segnala, la segreteria gestisce -->
 <script src="diniego-accesso.js?v=5"></script>
-<script src="cantieri-critici-coord.js?v=6"></script>
+<script src="cantieri-critici-coord.js?v=7"></script>
 <script src="controllo-verbale.js?v=2"></script>
 <!-- riepilogo mensile dei verbali da sistemare: riusa i controlli qui sopra -->
 <script src="riepilogo-verbali.js?v=4"></script>
@@ -14526,7 +14536,7 @@ document.addEventListener('input',function(ev){
 <script src="rettifica-invio.js?v=1"></script>
 <script src="ceiv-imprese.js?v=4"></script>
 <script src="notifiche.js?v=8"></script>
-<script src="aiuto.js?v=40"></script>
+<script src="aiuto.js?v=41"></script>
 <script src="mail-respinte-tec.js?v=3"></script>
 <!-- il tecnico propone la chiusura di un cantiere, la segreteria decide (23/09/2026) -->
 <script src="proposte-chiusura.js?v=3"></script>

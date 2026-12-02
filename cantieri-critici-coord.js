@@ -230,12 +230,13 @@
     }));
   }
 
-  /* quante cose aspettano: le fatture si contano dai pulsanti «Approva» del
-     riquadro (lo riempie loadFattureCoord di index.html), i casi dalle righe */
+  /* quante cose aspettano: le fatture si contano dalle righe del riquadro «Fatture ferme per verbali da
+     sistemare» (lo riempie loadFattureCoord di index.html; dal 02/12/2026 il Coordinatore non approva più la
+     fattura, chiude i verbali che la fermano), i casi dalle righe */
   function conta() {
     const vis = (id) => { const b = $(id); return b && b.style.display !== 'none' ? b : null; };
     const f = vis('dash-fatture'), c = vis('dash-critici'), d = $('adm-decisioni');
-    return { fatture: f ? f.querySelectorAll('button[onclick*="approvata"]').length : 0, critici: c ? c.querySelectorAll('[data-cc]').length : 0,
+    return { fatture: f ? f.querySelectorAll('[data-fatt-ferma]').length : 0, critici: c ? c.querySelectorAll('[data-cc]').length : 0,
       decise: d ? d.querySelectorAll('[data-dec-decisa]').length : 0 };   /* decisioni da prendere in carico (direzione.js, 25/09/2026) */
   }
 
@@ -262,7 +263,7 @@
     if (!box) return;
     if (!tot || !nav || nav.style.display === 'none') { box.style.display = 'none'; return; }
     const pezzi = [];
-    if (fatture) pezzi.push(`<strong>${fatture}</strong> ${fatture === 1 ? 'fattura da approvare' : 'fatture da approvare'}`);
+    if (fatture) pezzi.push(`<strong>${fatture}</strong> ${fatture === 1 ? 'fattura ferma per verbali da sistemare' : 'fatture ferme per verbali da sistemare'}`);
     if (critici) pezzi.push(`<strong>${critici}</strong> ${critici === 1 ? 'cantiere critico' : 'cantieri critici'}`);
     if (decise) pezzi.push(`<strong>${decise}</strong> ${decise === 1 ? 'decisione da prendere in carico' : 'decisioni da prendere in carico'}`);
     box.innerHTML = `<div class="card" style="border-left:4px solid #e7500f;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;cursor:pointer" id="dash-coord-vai">
@@ -291,8 +292,8 @@
      questioni, fuori procedura, cicli, chat, visite del mese e riepilogo dei verbali (circa 20 letture, sei blocchi
      della check-list compresi) solo per scrivere i tre numeri del riquadro «Nella Zona Coordinatore ti aspettano».
      Il 21/10 quella raffica, ripetuta a ogni apertura, ha messo in coda il database. Qui gli stessi tre numeri con
-     tre conteggi e le stesse regole dei riquadri: fatture ricevute, verificate o in stand-by (loadFattureCoord, al
-     massimo 40), casi critici non chiusi né annullati (carica, al massimo 40), questioni decise da prendere in
+     tre conteggi e le stesse regole dei riquadri: fatture ricevute, verificate o in stand-by che un verbale ferma
+     (loadFattureCoord, al massimo 40, poi fattura_questioni_aperte: dal 02/12/2026), casi critici non chiusi né annullati (carica, al massimo 40), questioni decise da prendere in
      carico (direzione.js, decisioniBox). La Zona si riempie quando la si apre. */
   async function contaPerOggi() {
     const nav = $('nav-admin');
@@ -305,9 +306,19 @@
       return tetto ? Math.min(count || 0, tetto) : (count || 0);
     };
     const testa = { count: 'exact', head: true };
+    /* le fatture che un verbale ferma: le stesse del riquadro (stato aperto, al massimo 40, poi i blocchi) */
+    const fattureFerme = async () => {
+      const { data, error } = await sb.from('s_fatture_tecnici').select('id').in('stato', ['ricevuta', 'verificata', 'standby']).limit(40);
+      if (error) throw new Error(error.message);
+      const ids = (data || []).map((x) => x.id);
+      if (!ids.length) return 0;
+      const { data: bb, error: eb } = await sb.rpc('fattura_questioni_aperte', { p_fatture: ids });
+      if (eb) throw new Error(eb.message);
+      return new Set((bb || []).map((b) => b.fattura_id)).size;
+    };
     const vede = await possoVedere();
     const r = await Promise.allSettled([
-      quanti(sb.from('s_fatture_tecnici').select('id', testa).in('stato', ['ricevuta', 'verificata', 'standby']), 40),
+      fattureFerme(),
       vede ? quanti(sb.from('s_cantieri_critici').select('id', testa).not('stato', 'in', '(chiuso,annullato)'), 40) : 0,
       vede ? quanti(sb.from('s_decisioni').select('id', testa).eq('stato', 'decisa')) : 0,
     ]);
