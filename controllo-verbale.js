@@ -287,7 +287,7 @@
      registra (visite_controllo_registra) e il database rifiuta una versione più vecchia dell'ultima registrata,
      così una pagina rimasta aperta con le regole di prima non rimette esiti superati. SI ALZA DI UNO ogni volta
      che cambia ciò che segnalano questo file o riepilogo-verbali.js: lo ricorda test/controllo-versione.test.cjs. */
-  const VERSIONE = 1;
+  const VERSIONE = 2;  /* 2: il riepilogo legge figure e verbali dello stesso giorno dal database (B4) */
 
   const api = { analizza, verifica, giorniFormedil, giorniCiclo, ipcDa, VERSIONE };
   radice.ControlloVerbale = api;

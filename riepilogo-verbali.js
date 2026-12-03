@@ -25,9 +25,18 @@
    cambiamento — è la ragione per cui questo modulo gira nel
    browser e non nel database.
 
-   Quindi il riepilogo dice esattamente le stesse cose che il
-   tecnico ha visto al salvataggio, e che può aver scelto di
-   salvare comunque: qui l'ufficio le ritrova insieme.
+   Quindi il riepilogo dice le stesse cose che il tecnico ha
+   visto al salvataggio, e che può aver scelto di salvare comunque:
+   qui l'ufficio le ritrova insieme.
+   (03/12/2026, punto B4 del controllo di coerenza) Con gli stessi
+   dati: le figure del verbale (controllo 8) e gli altri verbali
+   dello stesso cantiere e giorno letti dal database, anche fuori
+   dal mese o dalla fattura e anche col tecnico come secondo
+   (controllo 4). Resta fuori il controllo 7, committente del
+   verbale diverso da quello della scheda del cantiere: al
+   salvataggio non è un avviso ma una domanda esplicita che
+   aggiorna la scheda, e qui segnalerebbe i verbali vecchi la cui
+   scheda è cambiata dopo.
 
    Sta nella ZONA COORDINATORE, sotto i cantieri critici; lo
    vedono il coordinatore e la segreteria — lo dice il database
@@ -65,7 +74,8 @@
      descrizioni: codice → descrizione, da `checklist_voci`
      analizza: la funzione di controllo-verbale.js (iniettata, così il test la vede)
   */
-  function riepiloga(visite, righeChk, descrizioni, analizza, oggi) {
+  /* altre (facoltativo): gli altri verbali dello stesso cantiere e giorno letti dal database (completa) */
+  function riepiloga(visite, righeChk, descrizioni, analizza, oggi, altre) {
     const perVisita = new Map();
     for (const r of righeChk || []) {
       if (!perVisita.has(r.visita_id)) perVisita.set(r.visita_id, { checklist: {}, noteChk: {} });
@@ -74,14 +84,22 @@
       if (r.nota) v.noteChk[r.codice] = r.nota;
     }
 
-    /* due verbali lo stesso giorno sullo stesso cantiere e dello stesso tecnico:
-       si ricava dal lotto stesso, senza interrogare di nuovo il database */
-    const vicini = (v) => (visite || [])
+    /* due verbali lo stesso giorno sullo stesso cantiere: dal lotto e dagli altri verbali letti dal database,
+       con la stessa regola del salvataggio (ControlloVerbale.stessoGiorno: conta anche il secondo tecnico) */
+    const tutti = new Map();
+    for (const x of [...(visite || []), ...(altre || [])]) if (x && x.visita_id && !x.elimina) tutti.set(x.visita_id, x);
+    const vicini = (v) => [...tutti.values()]
       .filter((x) => x.visita_id !== v.visita_id
         && x.cantiere_id && x.cantiere_id === v.cantiere_id
-        && String(x.data_visita || '').slice(0, 10) === String(v.data_visita || '').slice(0, 10)
-        && x.tecnico_id === v.tecnico_id)
-      .map((x) => ({ nr_verbale: x.nr_verbale, stessaImpresa: !!(x.impresa_id && x.impresa_id === v.impresa_id) }));
+        && String(x.data_visita || '').slice(0, 10) === String(v.data_visita || '').slice(0, 10))
+      .map((x) => ({
+        nr_verbale: x.nr_verbale,
+        stessaImpresa: !!(x.impresa_id && x.impresa_id === v.impresa_id),
+        stessoTecnico: !v.tecnico_id || x.tecnico_id === v.tecnico_id || x.tecnico2_id === v.tecnico_id,
+      }));
+    /* le figure come le passa il salvataggio (index.html, saveVisita): titolo, nome e cognome separati */
+    const figure = (v) => ['rl', 'csp', 'cse', 'comm', 'ppre']
+      .map((k) => ({ ruolo: k, titolo: v[k + '_titolo'] || '', nome: v[k + '_nome'] || '', cog: v[k + '_cog'] || '' }));
 
     const esito = [];
     for (const v of visite || []) {
@@ -114,6 +132,7 @@
           ppreQual: v.qual_ppre,
           oggi,
           stessoGiorno: vicini(v),
+          figure: figure(v),
         }) || [];
       } catch (e) {
         avvisi = [{ chi: 'errore', testo: 'Non sono riuscito a controllare questo verbale: ' + (e && e.message ? e.message : e) }];
@@ -167,7 +186,29 @@
     return completa((visite || []).filter((v) => !v.elimina));
   }
 
-  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito, ciclo_visita, ciclo_rientro_giorni, updated_at';
+  /* (03/12/2026, punto B4) gli altri verbali dello stesso cantiere e giorno, come li cerca il salvataggio:
+     anche quelli fuori dal mese o dalla fattura. Un errore si dice, non si tace. */
+  async function altriStessoGiorno(vive) {
+    const coppie = new Set(vive.filter((v) => v.cantiere_id && v.data_visita)
+      .map((v) => v.cantiere_id + '|' + String(v.data_visita).slice(0, 10)));
+    if (!coppie.size) return [];
+    const cantieri = [...new Set([...coppie].map((k) => k.split('|')[0]))];
+    const giorni = [...coppie].map((k) => k.split('|')[1]).sort();
+    const altre = [];
+    for (let i = 0; i < cantieri.length; i += 100) {
+      const { data, error } = await radice.sb.from('visite')
+        .select('visita_id, nr_verbale, cantiere_id, data_visita, impresa_id, tecnico_id, tecnico2_id, elimina')
+        .in('cantiere_id', cantieri.slice(i, i + 100)).eq('elimina', 0)
+        .gte('data_visita', giorni[0]).lte('data_visita', giorni[giorni.length - 1]).limit(5000);
+      if (error) throw error;
+      altre.push(...(data || []).filter((x) => coppie.has(x.cantiere_id + '|' + String(x.data_visita).slice(0, 10))));
+    }
+    return altre;
+  }
+
+  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito, ciclo_visita, ciclo_rientro_giorni, updated_at, tecnico2_id, '
+    + 'rl_titolo, rl_nome, rl_cog, csp_titolo, csp_nome, csp_cog, cse_titolo, cse_nome, cse_cog, '
+    + 'comm_titolo, comm_nome, comm_cog, ppre_titolo';
 
   /* (20/10/2026) gli stessi controlli su un elenco di verbali, non su un mese: li usa la Zona
      Coordinatore prima di approvare una fattura (questioni-verbali.js, controllaFattura) */
@@ -182,14 +223,14 @@
     const dati = await completa(visite.filter((v) => !v.elimina));
     const analizza = radice.ControlloVerbale && radice.ControlloVerbale.analizza;
     if (!analizza) throw new Error('manca il modulo dei controlli (controllo-verbale.js)');
-    const r = riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt());
+    const r = riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt(), dati.altre);
     /* (03/12/2026) quali verbali sono stati guardati davvero: serve a registrarne l'esito, anche vuoto */
     r.esaminatiIds = dati.visite.map((v) => v.visita_id);
     return r;
   }
 
   async function completa(vive) {
-    if (!vive.length) return { visite: [], righeChk: [], descrizioni: {} };
+    if (!vive.length) return { visite: [], righeChk: [], descrizioni: {}, altre: [] };
 
     const ids = vive.map((v) => v.visita_id);
     const righeChk = [];
@@ -207,7 +248,8 @@
     }
     const { data: voci } = await radice.sb.from('checklist_voci').select('codice, descrizione').limit(2000);
     const descrizioni = Object.fromEntries((voci || []).map((v) => [v.codice, v.descrizione]));
-    return { visite: vive, righeChk, descrizioni };
+    const altre = await altriStessoGiorno(vive);
+    return { visite: vive, righeChk, descrizioni, altre };
   }
 
   /* in `tecnici` le colonne sono tecnico_cognome / tecnico_nome, non cognome / nome.
@@ -246,7 +288,7 @@
       corpo.innerHTML = '<p style="font-size:12px;color:#c0392b">Manca il modulo dei controlli (controllo-verbale.js): senza quello il riepilogo direbbe che va tutto bene senza aver controllato niente.</p>';
       return;
     }
-    const r = riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt());
+    const r = riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt(), dati.altre);
 
     /* (20/10/2026) che cosa ne ha fatto il Coordinatore (questioni-verbali.js). Anche i verbali con una
        segnalazione ancora aperta che il controllo non segnala più (corretti nel frattempo) restano in

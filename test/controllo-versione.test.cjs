@@ -41,7 +41,7 @@ const sql = leggi('supabase', 'sql', '2026_12_03_controllo_versione_e_decisioni_
 assert.ok(/p_versione is null or p_versione < v_max/.test(sql), 'il database rifiuta le versioni vecchie e quelle senza numero')
 assert.ok(sql.includes("drop function if exists public.visite_controllo_registra(jsonb, text);"), 'niente doppia funzione')
 const html = leggi('index.html')
-assert.ok(html.includes('<script src="controllo-verbale.js?v=3"></script>'), 'pagina col file nuovo')
+assert.ok(html.includes('<script src="controllo-verbale.js?v=4"></script>'), 'pagina col file nuovo')
 
 // ── 2. decisioni superate ──
 const visita = (agg) => ({ visita_id: 'V1', updated_at: agg })
@@ -55,7 +55,7 @@ const per = { V1: passata, V2: { ...passata, visita_id: 'V2' } }
 assert.deepStrictEqual(Q.nonDecisi(ds, per).map((x) => x.visita.visita_id), ['V1'], 'torna da decidere solo il verbale modificato')
 const h = Q.htmlRiga({ visita: visita('2026-12-03T10:00:00Z'), avvisi: [] }, passata, true)
 assert.ok(h.includes('va deciso di nuovo') && h.includes('data-vq-passa') && h.includes('data-vq-segnala'), 'la riga lo dice e offre di decidere')
-assert.ok(leggi('riepilogo-verbali.js').includes("ciclo_rientro_giorni, updated_at'"), 'il riepilogo legge la data di modifica')
+assert.ok(/ciclo_rientro_giorni, updated_at[,']/.test(leggi('riepilogo-verbali.js')), 'il riepilogo legge la data di modifica')
 assert.ok(/coalesce\(q\.chiusa_il, 'infinity'::timestamptz\) >= coalesce\(v\.updated_at, '-infinity'::timestamptz\)/.test(sql), 'stesso criterio nel database')
 
 console.log('controllo-versione: ok')

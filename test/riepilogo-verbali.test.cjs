@@ -124,4 +124,22 @@ const v = (o) => ({ visita_id: 1, nr_verbale: 'CPT/25_26/0001', data_visita: '20
   assert.ok(/ciclo_visita, ciclo_rientro_giorni[,']/.test(src), 'il riepilogo legge il ciclo dal database');
 }
 
+/* (03/12/2026, punto B4) gli stessi dati del salvataggio */
+{
+  /* un verbale dello stesso cantiere e giorno fuori dal lotto (letto dal database), col tecnico come secondo */
+  const altre = [{ visita_id: 9, nr_verbale: 'Z', cantiere_id: 'C1', data_visita: '2026-09-10', impresa_id: 'I1', tecnico_id: 'T9', tecnico2_id: 'T1' }];
+  const r = riepiloga([v({ nom_ppre: 'Luca Bianchi', qual_ppre: 'Titolare' })], [], {}, analizza, OGGI, altre);
+  assert.ok(r.daSistemare.length === 1 && r.daSistemare[0].avvisi.some((a) => a.chi === 'doppione' && /Z/.test(a.testo)),
+    'vede il verbale dello stesso giorno fuori dal lotto, anche col tecnico come secondo');
+  /* uno eliminato non conta, uno di un altro giorno nemmeno */
+  const r2 = riepiloga([v({ nom_ppre: 'Luca Bianchi', qual_ppre: 'Titolare' })], [], {}, analizza, OGGI,
+    [{ ...altre[0], elimina: 1 }, { ...altre[0], visita_id: 10, data_visita: '2026-09-11' }]);
+  assert.deepStrictEqual(r2.daSistemare, []);
+  /* le figure: stesso nome e cognomi quasi uguali */
+  const r3 = riepiloga([v({ nom_ppre: 'Luca Bianchi', qual_ppre: 'Titolare', csp_nome: 'Mario', csp_cog: 'Rossini', cse_nome: 'Mario', cse_cog: 'Rossino' })], [], {}, analizza, OGGI);
+  assert.ok(r3.daSistemare.length === 1 && r3.daSistemare[0].avvisi.some((a) => a.chi === 'nomi-simili'), 'controlla le figure');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'riepilogo-verbali.js'), 'utf8');
+  assert.ok(/tecnico2_id/.test(src) && /rl_titolo, rl_nome, rl_cog/.test(src) && /altriStessoGiorno/.test(src), 'legge figure e verbali dello stesso giorno dal database');
+}
+
 console.log('riepilogo-verbali: tutti i controlli passati');
