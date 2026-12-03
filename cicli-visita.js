@@ -345,7 +345,7 @@
       <p style="font-size:12px;color:#666;margin:4px 0 6px">Il ciclo è il percorso di una-tre visite su una fase del lotto (regola Formedil sulla visita del ciclo, non sull'accesso). Con IPC medio ancora presente alla 3ª visita il ciclo si ferma e il seguito lo decidi tu: visite 4ª e 5ª, serie, conferenza di cantiere o caso alla Commissione. Dopo la 5ª senza miglioramento, cantiere critico. L'accesso al cantiere continua sempre.</p>
       ${error ? `<p style="font-size:12px;color:#c0392b;margin:4px 0 6px">Non sono riuscito a leggere i cicli (${esc(error.message)}): ricarica prima di concludere che non c'è niente.</p>` : ''}
       ${budget}
-      ${fermi.length ? fermi.map((c) => rigaCiclo(c, btnPerc(c))).join('') : (error ? '' : '<p style="font-size:12px;color:#2d7a06;margin:4px 0">Nessun ciclo fermo in attesa di decisione.</p>')}
+      ${fermi.length ? fermi.map((c) => rigaCiclo(c, btnPerc(c) + (c.percorso && c.percorso !== 'nessuno' ? ' ' + btnEsito(c) : ''))).join('') : (error ? '' : '<p style="font-size:12px;color:#2d7a06;margin:4px 0">Nessun ciclo fermo in attesa di decisione.</p>')}
       ${inPerc.length ? `<b style="display:block;font-size:13px;color:#565c66;margin-top:12px">In percorso (${inPerc.length})</b>` + inPerc.map((c) => rigaCiclo(c, btnEsito(c))).join('') : ''}
       ${critici.length ? `<b style="display:block;font-size:13px;color:#c0392b;margin-top:12px">Cantieri critici proposti (${critici.length})</b>` + critici.map((c) => rigaCiclo(c, '')).join('') : ''}
       <div style="display:flex;gap:6px;align-items:center;margin:14px 0 6px;flex-wrap:wrap">
