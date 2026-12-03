@@ -124,7 +124,7 @@ function buildMime(opts: {
 
   const mimeRaw = [
     `MIME-Version: 1.0`,
-    `From: Formedil Padova CPT <${opts.from}>`,
+    `From: FORMEDIL PADOVA <${opts.from}>`,
     `To: ${opts.to.join(', ')}`,
     `Subject: =?UTF-8?B?${subjB64}?=`,
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -462,7 +462,7 @@ serve(async (req) => {
       </td>
       <td width="150" style="vertical-align:top;text-align:center">
         <a href="https://formedilpadovacpt.github.io/servizi/" style="text-decoration:none">
-          <img src="https://image.jimcdn.com/app/cms/image/transf/dimension=488x10000:format=png/path/s49ae6d7152f6f900/image/i5c7a83ad82ccbf42/version/1760964835/image.png" width="110" alt="QR Servizi Formedil Padova CPT" style="display:block;margin:0 auto 6px">
+          <img src="https://image.jimcdn.com/app/cms/image/transf/dimension=488x10000:format=png/path/s49ae6d7152f6f900/image/i5c7a83ad82ccbf42/version/1760964835/image.png" width="110" alt="QR Servizi FORMEDIL PADOVA" style="display:block;margin:0 auto 6px">
           <span style="font-size:9px;color:#e7500f;font-weight:bold;text-transform:uppercase;letter-spacing:.5px">FORMEDIL PADOVA · CPT</span><br>
           <span style="font-size:8px;color:#888">I NOSTRI SERVIZI</span>
         </a>

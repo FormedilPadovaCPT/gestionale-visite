@@ -208,7 +208,7 @@ serve(async (req) => {
     const boundary = `----=_B_${Date.now()}`
     const mime = [
       'MIME-Version: 1.0',
-      `From: Formedil Padova CPT <cptpd@did.formedilpadova.it>`,
+      `From: FORMEDIL PADOVA <cptpd@did.formedilpadova.it>`,
       `To: ${dest.join(', ')}`,
       cc.length ? `Cc: ${cc.join(', ')}` : '',
       `Subject: =?UTF-8?B?${toBase64Url(utf8ToBase64(oggetto))}?=`,

@@ -96,7 +96,7 @@ function buildMime(opts: { from: string; to: string[]; cc?: string[]; subject: s
   const htmlB64 = wrapBase64(utf8ToBase64(opts.html))
   const parts: string[] = [
     `MIME-Version: 1.0`,
-    `From: Formedil Padova CPT <${opts.from}>`,
+    `From: FORMEDIL PADOVA <${opts.from}>`,
     `To: ${opts.to.join(', ')}`,
   ]
   if (opts.cc && opts.cc.length) parts.push(`Cc: ${opts.cc.join(', ')}`)

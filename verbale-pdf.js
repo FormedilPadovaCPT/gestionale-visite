@@ -881,7 +881,7 @@
       f(doc, 'normal', 6.5, C.tenue)
       doc.text(i === 1 ? 'Formedil Padova · Area Sicurezza e Salute' : `Verbale ${d.nrVerbale} · ${d.dataVisita}`, S.L, PH - 9)
       doc.text(`Pagina ${i} di ${n}`, S.R, PH - 9, { align: 'right' })
-      if (i === n) { f(doc, 'normal', 6.5, [180, 180, 180]); doc.text(`Generato il ${new Date().toLocaleString('it-IT')} – Formedil Padova CPT`, 105, PH - 9, { align: 'center' }) }
+      if (i === n) { f(doc, 'normal', 6.5, [180, 180, 180]); doc.text(`Generato il ${new Date().toLocaleString('it-IT')} – FORMEDIL PADOVA`, 105, PH - 9, { align: 'center' }) }
       if (d.bozza) filigranaBozza(doc)
     }
     doc.setPage(n)
