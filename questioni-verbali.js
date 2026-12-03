@@ -26,6 +26,10 @@
    controlla che su ogni verbale segnalato dal controllo ci sia una
    decisione (controllaFattura): quel controllo gira solo qui, perché
    i controlli dei verbali stanno nel browser (controllo-verbale.js).
+   Dal 03/12/2026 controllaFattura ne scrive l'esito nel database
+   (visite_controllo_esiti), e la stessa funzione la usa l'app
+   segreteria aprendo una fattura: un verbale segnalato e mai deciso
+   ferma la fattura anche lì, perché dal 02/12 approva la segreteria.
 
    ⚠️ L'UNITÀ È IL VERBALE, NON LA PERSONA: niente conteggi, totali o
    confronti per tecnico (sigla VAL; AI Act, Allegato III punto 4).
@@ -80,6 +84,18 @@
   /* i verbali segnalati dal controllo su cui il Coordinatore non ha ancora deciso niente */
   function nonDecisi(daSistemare, perVisita) {
     return (daSistemare || []).filter((x) => !(perVisita || {})[x.visita.visita_id]);
+  }
+
+  /* (03/12/2026) l'esito del controllo da scrivere nel database (visite_controllo_esiti): una riga
+     per ogni verbale guardato, anche senza avvisi. Il verbale che il controllo non è riuscito a
+     guardare (avviso «errore») NON si registra: così resta «non controllato» e il database
+     rifiuta l'approvazione, invece di trattarlo come un verbale da decidere. */
+  function esitiDaRegistrare(r) {
+    const avvisiDi = {};
+    for (const x of (r && r.daSistemare) || []) avvisiDi[x.visita.visita_id] = x.avvisi || [];
+    return ((r && r.esaminatiIds) || [])
+      .filter((id) => !(avvisiDi[id] || []).some((a) => a.chi === 'errore'))
+      .map((id) => ({ visita_id: id, avvisi: (avvisiDi[id] || []).map((a) => ({ chi: a.chi || '', testo: a.testo || '' })) }));
   }
 
   /* ---------- da qui in giù serve il browser ---------- */
@@ -206,13 +222,22 @@
   }
 
   /* ── prima di approvare una fattura ── */
-  async function controllaFattura(fatturaId) {
+  /* (03/12/2026) e ne scrive l'esito nel database, perché dal 02/12 approva la segreteria:
+     visite_pendenze_aperte conta il verbale segnalato e mai deciso, e il trigger rifiuta
+     l'approvazione se un verbale non ha un controllo più recente della sua ultima modifica.
+     Se la scrittura fallisce si dice: niente «a posto» senza esito registrato. */
+  async function controllaFattura(fatturaId, origine) {
     const { data: pp, error } = await radice.sb.from('s_prestazioni').select('visita_id').eq('fattura_id', fatturaId);
     if (error) throw error;
     const ids = (pp || []).map((p) => p.visita_id).filter(Boolean);
     if (!ids.length) return { nonDecisi: [], aperte: [] };
     if (!radice.RiepilogoVerbali || !radice.RiepilogoVerbali.analizzaVisite) throw new Error('manca il modulo del riepilogo dei verbali');
     const r = await radice.RiepilogoVerbali.analizzaVisite(ids);
+    const esiti = esitiDaRegistrare(r);
+    if (esiti.length) {
+      const { error: eReg } = await radice.sb.rpc('visite_controllo_registra', { p_esiti: esiti, p_origine: origine || 'gestionale' });
+      if (eReg) throw new Error('non sono riuscito a registrare l\'esito del controllo: ' + (eReg.message || eReg));
+    }
     const tutte = await leggi(ids);
     const perVisita = ultimePerVisita(tutte);
     return {
@@ -277,7 +302,7 @@
     });
   }
 
-  const api = { testoProposto, stato, ultimePerVisita, nonDecisi, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, boxTecnico, APERTE };
+  const api = { testoProposto, stato, ultimePerVisita, nonDecisi, esitiDaRegistrare, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, boxTecnico, APERTE };
   radice.QuestioniVerbali = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

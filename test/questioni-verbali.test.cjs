@@ -55,7 +55,8 @@ assert.ok(/<script src="questioni-verbali\.js\?v=\d+"><\/script>/.test(html), 'l
 assert.ok(html.indexOf('riepilogo-verbali.js?v=') < html.indexOf('questioni-verbali.js?v='), 'dopo il riepilogo');
 assert.ok(yml.includes("- 'questioni-verbali.js'") && / questioni-verbali\.js /.test(yml), 'il file va su Pages (tutti e due gli elenchi)');
 /* (02/12/2026) il Coordinatore non approva la fattura: nella Zona vede le fatture ferme e i verbali da chiudere */
-assert.ok(/controllaFattura\(r\.id\)/.test(html) && /k\.nonDecisi\.length/.test(html), 'per ogni fattura aperta si controllano i verbali segnalati dal controllo');
+/* (03/12/2026) il controllo ne scrive l'esito e i «da decidere» si leggono dal database: test/controllo-esiti-registrati.test.cjs */
+assert.ok(/controllaFattura\(r\.id,/.test(html), 'per ogni fattura aperta si controllano i verbali segnalati dal controllo');
 assert.ok(/fattura_questioni_aperte/.test(html) && /data-fatt-ferma=/.test(html), 'le fatture ferme si elencano col motivo');
 assert.ok(!/fattDecidi|s_fattura_decisione',\{/.test(html), 'nel gestionale niente «Approva» né «Stand-by» della fattura');
 assert.ok(/analizzaVisite/.test(rv) && /QV\.htmlRiga/.test(rv) && /aperteDelMese/.test(rv), 'il riepilogo mostra le decisioni e le questioni aperte del mese');

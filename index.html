@@ -1462,10 +1462,10 @@ tr.row-detail-hover:hover td{background:#fff3ed}
         <!-- Da fare: le decisioni che aspettano il coordinatore (17/09/2026,
              spostate qui dalla Dashboard su indicazione dell'utente) -->
         <div id="dash-fatture" style="display:none;margin-bottom:14px"></div>
-        <div id="dash-critici" style="display:none;margin-bottom:14px"></div>
-        <!-- le questioni in attesa di decisione (direzione.js, 25/09/2026) -->
-        <div id="adm-decisioni" style="margin-bottom:14px"></div>
+        <!-- (03/12/2026, chiesto dall'utente) «Verbali da sistemare» subito sotto le fatture ferme: è lì che il
+             Coordinatore chiude i verbali che le fermano; le questioni per il Direttore scendono prima della chat -->
         <div id="dash-riepilogo-verbali" style="display:none;margin-bottom:14px"></div>
+        <div id="dash-critici" style="display:none;margin-bottom:14px"></div>
         <!-- notifica al coordinatore a ogni nuovo verbale: si accende e si spegne qui (notifiche.js, 02/10/2026) -->
         <div id="adm-avviso-verbali" style="display:none;margin-bottom:14px"></div>
         <!-- visite fuori procedura: da approvare e quadro per tecnico (fuori-procedura.js, 13/10/2026) -->
@@ -1474,6 +1474,8 @@ tr.row-detail-hover:hover td{background:#fff3ed}
         <div id="adm-cicli" style="display:none;margin-bottom:14px"></div>
         <!-- visite del mese per tecnico: il Coordinatore le aumenta (visite-mese.js, 16/10/2026) -->
         <div id="adm-visite-mese" style="display:none;margin-bottom:14px"></div>
+        <!-- le questioni in attesa di decisione (direzione.js, 25/09/2026; qui dal 03/12/2026) -->
+        <div id="adm-decisioni" style="margin-bottom:14px"></div>
         <!-- chi è nella chat del team: il Coordinatore ammette e toglie (chat-team.js, 21/10/2026) -->
         <div id="adm-chat-membri" style="display:none;margin-bottom:14px"></div>
 
@@ -3325,33 +3327,33 @@ async function loadFattureCoord(){
     righe=data||[]
   }catch(_e){errore('le fatture dei tecnici',_e);return}
   if(!righe.length){box.style.display='none';return}
-  /* che cosa ferma ciascuna: lo dice il database (fattura_questioni_aperte, la
-     stessa che il trigger usa per rifiutare approvazione e mandato) */
+  /* prima il controllo dei verbali di ogni fattura (controllo-verbale.js, nel browser), che dal
+     03/12/2026 ne SCRIVE L'ESITO nel database: un verbale segnalato e mai deciso diventa una
+     pendenza come le altre. Una fattura alla volta, per non caricare il database. */
+  const nonControllate={}
+  for(const r of righe){
+    try{
+      if(!window.QuestioniVerbali)throw new Error('pagina non aggiornata, ricaricala')
+      await window.QuestioniVerbali.controllaFattura(r.id,'zona coordinatore')
+    }catch(_e){nonControllate[r.id]=_e?.message||String(_e)}
+  }
+  /* poi che cosa ferma ciascuna: lo dice il database (fattura_questioni_aperte, la stessa che il
+     trigger usa per rifiutare approvazione e mandato, e che l'app segreteria mostra) */
   const blocchi={}
   try{
     const{data:bb,error:eBB}=await sb.rpc('fattura_questioni_aperte',{p_fatture:righe.map(r=>r.id)})
     if(eBB)throw eBB
     ;(bb||[]).forEach(b=>(blocchi[b.fattura_id]=blocchi[b.fattura_id]||[]).push(b))
   }catch(_e){errore('i verbali che fermano le fatture',_e);return}
-  /* e i verbali che il controllo segnala senza una decisione del Coordinatore (fatto passare o
-     segnalato): quel controllo sta nel browser (controllo-verbale.js), il database non lo vede.
-     Prima girava al clic su «Approva»; ora qui, una fattura alla volta per non caricare il database. */
-  const daDecidere={},nonControllate={}
-  for(const r of righe){
-    try{
-      if(!window.QuestioniVerbali)throw new Error('pagina non aggiornata, ricaricala')
-      const k=await window.QuestioniVerbali.controllaFattura(r.id)
-      if(k.nonDecisi.length)daDecidere[r.id]=k.nonDecisi
-    }catch(_e){nonControllate[r.id]=_e?.message||String(_e)}
-  }
-  const ferme=righe.filter(r=>(blocchi[r.id]||[]).length||daDecidere[r.id]||nonControllate[r.id])
+  const ferme=righe.filter(r=>(blocchi[r.id]||[]).length||nonControllate[r.id])
   if(!ferme.length){box.style.display='none';return}
   const dIt=s=>s?String(s).slice(0,10).split('-').reverse().join('/'):''
   const eur=n=>Number(n||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})
   const riga=r=>`<div data-fatt-ferma="${r.id}" style="padding:7px 0;border-top:1px solid #f0e6dd;font-size:12px;color:#444">
       <strong>${esc_(r.tecnico_nome)}</strong> &middot; fattura n&deg; <strong>${esc_(r.numero||'?')}</strong>${r.data_fattura?' del '+dIt(r.data_fattura):''} &middot; ${eur(r.importo)} &euro;${r.stato==='standby'?` &middot; <span style="color:#c0392b">in stand-by: ${esc_(r.standby_motivo)}</span>`:''}
-      ${(blocchi[r.id]||[]).length?`<div style="color:#c0392b;margin-top:3px">&#9940; La fermano: ${blocchi[r.id].map(b=>`<strong>${esc_(b.nr_verbale||'')}</strong> (${esc_(b.motivo)})`).join(', ')}</div>`:''}
-      ${daDecidere[r.id]?`<div style="color:#b35c00;margin-top:3px">&#9888;&#65039; Da decidere (il controllo li segnala, falli passare o segnalali al tecnico): ${daDecidere[r.id].map(x=>`<strong>${esc_(x.visita.nr_verbale||'')}</strong> (${esc_(x.avvisi.map(a=>a.testo).join(' / '))})`).join(', ')}</div>`:''}
+      ${(()=>{const bb=blocchi[r.id]||[],dd=bb.filter(b=>/^da decidere:/.test(b.motivo||'')),aa=bb.filter(b=>!dd.includes(b))
+        return (aa.length?`<div style="color:#c0392b;margin-top:3px">&#9940; La fermano: ${aa.map(b=>`<strong>${esc_(b.nr_verbale||'')}</strong> (${esc_(b.motivo)})`).join(', ')}</div>`:'')
+          +(dd.length?`<div style="color:#b35c00;margin-top:3px">&#9888;&#65039; Da decidere (il controllo li segnala, falli passare o segnalali al tecnico): ${dd.map(b=>`<strong>${esc_(b.nr_verbale||'')}</strong> (${esc_(String(b.motivo).replace(/^da decidere: il controllo lo segnala \((.*)\); fallo passare o segnalalo al tecnico$/,'$1'))})`).join(', ')}</div>`:'')})()}
       ${nonControllate[r.id]?`<div style="color:#c0392b;margin-top:3px">Non sono riuscito a controllare i verbali segnalati dal controllo (${esc_(nonControllate[r.id])}): guardali in &laquo;Verbali da sistemare&raquo;.</div>`:''}
     </div>`
   box.innerHTML=`<div class="card" style="border-left:4px solid var(--orange,#e7500f)">
@@ -14526,9 +14528,9 @@ document.addEventListener('input',function(ev){
 <script src="cantieri-critici-coord.js?v=7"></script>
 <script src="controllo-verbale.js?v=2"></script>
 <!-- riepilogo mensile dei verbali da sistemare: riusa i controlli qui sopra -->
-<script src="riepilogo-verbali.js?v=4"></script>
+<script src="riepilogo-verbali.js?v=5"></script>
 <!-- che cosa ne fa il Coordinatore: segnala al tecnico o fa passare; il tecnico risponde in Oggi (20/10/2026) -->
-<script src="questioni-verbali.js?v=2"></script>
+<script src="questioni-verbali.js?v=3"></script>
 <script src="scheda-impresa.js?v=2"></script>
 <script src="imprese-anagrafica.js?v=1"></script>
 <script src="dati-ufficiali.js?v=1"></script>

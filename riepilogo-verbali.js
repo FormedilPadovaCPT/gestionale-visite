@@ -175,7 +175,10 @@
     const dati = await completa(visite.filter((v) => !v.elimina));
     const analizza = radice.ControlloVerbale && radice.ControlloVerbale.analizza;
     if (!analizza) throw new Error('manca il modulo dei controlli (controllo-verbale.js)');
-    return riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt());
+    const r = riepiloga(dati.visite, dati.righeChk, dati.descrizioni, analizza, oggiIt());
+    /* (03/12/2026) quali verbali sono stati guardati davvero: serve a registrarne l'esito, anche vuoto */
+    r.esaminatiIds = dati.visite.map((v) => v.visita_id);
+    return r;
   }
 
   async function completa(vive) {
