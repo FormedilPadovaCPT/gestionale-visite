@@ -1,6 +1,6 @@
 name: Promemoria ricontrolli
 
-# Ogni lunedì invia a ciascun tecnico il digest dei ricontrolli in scadenza sui
+# Lancio A MANO del digest dei ricontrolli in scadenza sui
 # suoi cantieri (regola Formedil). Chiama la Edge Function promemoria-ricontrolli.
 #
 # PREREQUISITI (una tantum):
@@ -12,9 +12,10 @@ name: Promemoria ricontrolli
 # Anteprima senza inviare: Actions -> Promemoria ricontrolli -> Run workflow ->
 #   dryRun = true  (restituisce il conteggio per tecnico, non manda email).
 
+# (03/12/2026) Il giro del lunedì NON parte più da qui: il cron di GitHub partiva con 8-12 ore di ritardo
+# (23/11 alle 18:26, 30/11 alle 19:24). Lo fa pg_cron («promemoria-ricontrolli-giro», lunedì 05:50 UTC).
+# Resta il lancio a mano, utile per l'anteprima (dryRun).
 on:
-  schedule:
-    - cron: '0 6 * * 1'      # lunedì 06:00 UTC (~07:00-08:00 Italia)
   workflow_dispatch:
     inputs:
       dryRun:

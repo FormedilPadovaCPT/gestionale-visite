@@ -9,10 +9,17 @@
 // vecchia). La RPC è stata allineata lo stesso giorno (niente più filtro su
 // `chiusa`, spareggio sul numero di verbale a parità di data).
 //
-// Sicurezza: verify_jwt=false. Autorizzazione accettata in 3 modi:
-//   1) Authorization: Bearer <CRON_SECRET>  (cron GitHub, consigliato)
-//   2) Authorization: Bearer <SERVICE_ROLE_KEY>
-//   3) Authorization: Bearer <JWT utente> dove l'utente e' il coordinatore (COORD): invio manuale dal gestionale
+// (03/12/2026, controllo di coerenza) ECCEZIONE 14 alla regola «l'app prepara, la persona manda»: la mail parte da
+// sola, al solo tecnico, con un testo che nessuno scrive (lo stesso elenco della pagina Scadenze). Il giro è
+// passato dal cron di GitHub, che partiva con 8-12 ore di ritardo (23/11 alle 18:26, 30/11 alle 19:24), a
+// pg_cron («promemoria-ricontrolli-giro», lunedì 05:50 UTC). Copia nascosta e mail dei cantieri da riassegnare
+// vanno al Coordinatore di s_config.coordinatore_email, non più alla casella dell'ufficio. Mail col Lei.
+//
+// Sicurezza: verify_jwt=false. Autorizzazione accettata in 4 modi:
+//   1) X-Promemoria-Ricontrolli: <s_config.promemoria_ricontrolli_token>  (giro pg_cron del lunedì)
+//   2) Authorization: Bearer <CRON_SECRET>  (workflow GitHub a mano)
+//   3) Authorization: Bearer <SERVICE_ROLE_KEY>
+//   4) Authorization: Bearer <JWT utente> dove l'utente e' la segreteria (UFFICIO): invio manuale dal gestionale
 // Secret usati: GOOGLE_SERVICE_ACCOUNT_JSON, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, SUPABASE_ANON_KEY
 // Parametri query opzionali: ?dryRun=1 (non invia, restituisce il riepilogo), ?giorni=60
 // Interruttore: la tabella public.app_impostazioni (chiave='promemoria_ricontrolli_attivo')
@@ -22,13 +29,13 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
 const CORS = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type' }
-const COORD = 'cptpd@did.formedilpadova.it'
+const UFFICIO = 'cptpd@did.formedilpadova.it'   // casella che spedisce, e la segreteria che può mandarlo a mano
 const FINESTRA_GG = 60 // come la pagina Scadenze del gestionale
 
 async function getToken(sa: Record<string,string>, scope: string): Promise<string> {
   const now = Math.floor(Date.now()/1000)
   const b64 = (o: unknown)=>btoa(JSON.stringify(o)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_')
-  const payload = { iss: sa.client_email, sub: COORD, scope, aud:'https://oauth2.googleapis.com/token', iat: now, exp: now+3600 }
+  const payload = { iss: sa.client_email, sub: UFFICIO, scope, aud:'https://oauth2.googleapis.com/token', iat: now, exp: now+3600 }
   const signingInput = `${b64({alg:'RS256',typ:'JWT'})}.${b64(payload)}`
   const pem = sa.private_key.replace('-----BEGIN PRIVATE KEY-----','').replace('-----END PRIVATE KEY-----','').replace(/\s/g,'')
   const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(pem),c=>c.charCodeAt(0)).buffer, {name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}, false, ['sign'])
@@ -41,7 +48,7 @@ async function getToken(sa: Record<string,string>, scope: string): Promise<strin
 function b64urlUtf8(s: string): string { const b=new TextEncoder().encode(s); let x=''; b.forEach(c=>x+=String.fromCharCode(c)); return btoa(x).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'') }
 
 async function sendMail(token: string, to: string, subject: string, html: string, bcc?: string) {
-  const headers = [ 'MIME-Version: 1.0', `From: Gestionale Visite <${COORD}>`, `To: ${to}` ]
+  const headers = [ 'MIME-Version: 1.0', `From: Gestionale Visite <${UFFICIO}>`, `To: ${to}` ]
   if(bcc && bcc.toLowerCase()!==String(to).toLowerCase()) headers.push(`Bcc: ${bcc}`)
   // ogni oggetto comincia con «FORMEDIL Padova -AREA SICUREZZA E SALUTE-» (regola dell'utente, 14/09/2026)
   const PREFISSO = 'FORMEDIL Padova -AREA SICUREZZA E SALUTE-'
@@ -83,17 +90,25 @@ serve(async (req)=>{
     const auth = req.headers.get('Authorization')||''
     const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : ''
 
-    // 1) cron/service key
+    const hSrk = { apikey:SRK, Authorization:`Bearer ${SRK}` }
+    const config = async (chiave: string): Promise<string> => {
+      const cr = await fetch(`${SB_URL}/rest/v1/s_config?chiave=eq.${chiave}&select=valore`, { headers:hSrk })
+      const cj = cr.ok ? await cr.json() : []
+      return Array.isArray(cj) && cj[0] ? String(cj[0].valore||'') : ''
+    }
+    // 1) giro pg_cron · 2) cron GitHub · 3) service key
+    const chiaveGiro = req.headers.get('X-Promemoria-Ricontrolli') || ''
     let okAuth = bearer === SRK || (!!CRON && bearer === CRON)
+    if(!okAuth && chiaveGiro){ const tok = await config('promemoria_ricontrolli_token'); okAuth = !!tok && chiaveGiro === tok }
     let manuale = false
-    // 3) JWT del coordinatore -> invio manuale
+    // 4) JWT della segreteria -> invio manuale
     if(!okAuth && bearer){
       try{
         const ur = await fetch(`${SB_URL}/auth/v1/user`, { headers:{ apikey: ANON||SRK, Authorization:`Bearer ${bearer}` } })
         if(ur.ok){
           const u = await ur.json()
           const email = String(u?.email||'').toLowerCase()
-          if(email === COORD.toLowerCase()){ okAuth = true; manuale = true }
+          if(email === UFFICIO.toLowerCase()){ okAuth = true; manuale = true }
         }
       }catch(_e){ /* ignora, resta non autorizzato */ }
     }
@@ -123,8 +138,14 @@ serve(async (req)=>{
     // «indirizzo inesistente», e i suoi 42 cantieri con rientro scaduto non li ha visti nessuno.
     // I cantieri dei tecnici non più in servizio finiscono in una mail a parte al coordinatore:
     // vanno riassegnati, non dimenticati.
-    const tr = await fetch(`${SB_URL}/rest/v1/tecnici?select=email,attivo,elimina`, { headers:{ apikey:SRK, Authorization:`Bearer ${SRK}` } })
+    // il Coordinatore vero: copia nascosta delle mail e cantieri da riassegnare
+    const COORD = (await config('coordinatore_email')) || UFFICIO
+    const tr = await fetch(`${SB_URL}/rest/v1/tecnici?select=email,attivo,elimina,titolo,tecnico_cognome`, { headers:{ apikey:SRK, Authorization:`Bearer ${SRK}` } })
     const tecniciTutti = await tr.json().catch(()=>[])
+    const saluto: Record<string,string> = {}
+    for(const t of (Array.isArray(tecniciTutti)?tecniciTutti:[]) as any[]){
+      if(t.email) saluto[String(t.email).toLowerCase()] = [t.titolo, t.tecnico_cognome].filter(Boolean).join(' ')
+    }
     const inServizio = new Set((Array.isArray(tecniciTutti)?tecniciTutti:[]).filter((t:any)=>t.email && t.attivo!==false && !(Number(t.elimina)>0)).map((t:any)=>String(t.email).toLowerCase()))
 
     const byTec: Record<string, {email:string, nome:string, urgenti:any[], prossime:any[]}> = {}
@@ -187,10 +208,10 @@ serve(async (req)=>{
       const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#333;max-width:760px">`
         + `<div style="background:#e7500f;color:#fff;padding:12px 16px;border-radius:6px 6px 0 0"><strong>FORMEDIL PADOVA · Scadenze visite di ritorno</strong></div>`
         + `<div style="border:1px solid #eee;border-top:none;padding:16px;border-radius:0 0 6px 6px">`
-        + `<p>Ciao ${t.nome||''},<br>questo è l'elenco della pagina <strong>Scadenze</strong> del gestionale per i tuoi cantieri: <strong style="color:#27ae60">${nI} con rientro previsto nei prossimi ${giorni} giorni</strong> e <strong style="color:#e74c3c">${nU} con rientro scaduto</strong>.</p>`
+        + `<p>Gentile ${saluto[String(t.email).toLowerCase()] || t.nome || ''},<br>questo è l'elenco della pagina <strong>Scadenze</strong> del gestionale per i Suoi cantieri: <strong style="color:#27ae60">${nI} con rientro previsto nei prossimi ${giorni} giorni</strong> e <strong style="color:#e74c3c">${nU} con rientro scaduto</strong>.</p>`
         + (nI ? h3('📅 Prossime visite pianificate', '#e7500f') + `<p style="font-size:11px;color:#888;margin:0">Ultima visita per cantiere con rientro previsto nei prossimi ${giorni} giorni, per data più vicina.</p>` + tabella(t.prossime.slice(0,MAX), false) + taglio(t.prossime) : '')
         + (nU ? h3('⚠️ Urgenti — rientro scaduto', '#e74c3c') + `<p style="font-size:11px;color:#888;margin:0">Ultima visita per cantiere con IPC diverso da Nessun Rilievo e rientro scaduto. Ordine per IPC (Alto prima) poi per data più vecchia.</p>` + tabella(t.urgenti.slice(0,MAX), true) + taglio(t.urgenti) : '')
-        + `<p style="font-size:11px;color:#aaa;margin-top:16px">Promemoria dal Gestionale Visite: è lo stesso elenco della pagina Scadenze, con la stessa regola Formedil (IPC alto → 3 giorni, medio/basso → 22 giorni al primo accesso). Se un cantiere è concluso, chiudilo nel gestionale per non ricevere più il promemoria.</p>`
+        + `<p style="font-size:11px;color:#aaa;margin-top:16px">Promemoria dal Gestionale Visite: è lo stesso elenco della pagina Scadenze, con la stessa regola Formedil (IPC alto → 3 giorni, medio/basso → 22 giorni al primo accesso). Se un cantiere è concluso, lo chiuda nel gestionale per non ricevere più il promemoria.</p>`
         + `</div></div>`
       try{ const id = await sendMail(token, t.email, `Scadenze visite di ritorno – ${nU} scaduti, ${nI} nei prossimi ${giorni} giorni`, html, COORD); esiti.push({email:t.email, ok:true, id, bcc:COORD}) }
       catch(e){ esiti.push({email:t.email, ok:false, err:String(e.message||e)}) }
