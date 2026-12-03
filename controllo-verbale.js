@@ -283,7 +283,13 @@
     return chiedi(avvisi);
   }
 
-  const api = { analizza, verifica, giorniFormedil, giorniCiclo, ipcDa };
+  /* (03/12/2026, punto B3 del controllo di coerenza) la versione dei controlli: va con ogni esito che si
+     registra (visite_controllo_registra) e il database rifiuta una versione più vecchia dell'ultima registrata,
+     così una pagina rimasta aperta con le regole di prima non rimette esiti superati. SI ALZA DI UNO ogni volta
+     che cambia ciò che segnalano questo file o riepilogo-verbali.js: lo ricorda test/controllo-versione.test.cjs. */
+  const VERSIONE = 1;
+
+  const api = { analizza, verifica, giorniFormedil, giorniCiclo, ipcDa, VERSIONE };
   radice.ControlloVerbale = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

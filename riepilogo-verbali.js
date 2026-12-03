@@ -167,7 +167,7 @@
     return completa((visite || []).filter((v) => !v.elimina));
   }
 
-  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito, ciclo_visita, ciclo_rientro_giorni';
+  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito, ciclo_visita, ciclo_rientro_giorni, updated_at';
 
   /* (20/10/2026) gli stessi controlli su un elenco di verbali, non su un mese: li usa la Zona
      Coordinatore prima di approvare una fattura (questioni-verbali.js, controllaFattura) */

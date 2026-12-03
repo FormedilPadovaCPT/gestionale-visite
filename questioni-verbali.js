@@ -81,9 +81,21 @@
     return m;
   }
 
-  /* i verbali segnalati dal controllo su cui il Coordinatore non ha ancora deciso niente */
+  /* (03/12/2026, punto B3) una decisione chiusa («fatto passare», «risolta») copre il verbale com'era:
+     se il verbale è stato modificato dopo la chiusura, va deciso di nuovo. Stesso criterio del database
+     (visite_pendenze_aperte, updated_at del verbale contro chiusa_il della questione). */
+  function decisioneSuperata(q, visita) {
+    if (!q || APERTE.includes(q.esito) || !q.chiusa_il || !visita || !visita.updated_at) return false;
+    return new Date(visita.updated_at).getTime() > new Date(q.chiusa_il).getTime();
+  }
+
+  /* i verbali segnalati dal controllo su cui il Coordinatore non ha ancora deciso niente,
+     o su cui la decisione è superata da una modifica del verbale */
   function nonDecisi(daSistemare, perVisita) {
-    return (daSistemare || []).filter((x) => !(perVisita || {})[x.visita.visita_id]);
+    return (daSistemare || []).filter((x) => {
+      const q = (perVisita || {})[x.visita.visita_id];
+      return !q || decisioneSuperata(q, x.visita);
+    });
   }
 
   /* (03/12/2026) l'esito del controllo da scrivere nel database (visite_controllo_esiti): una riga
@@ -203,7 +215,10 @@
 
   /* i pulsanti e lo stato di una riga del riepilogo (li disegna riepilogo-verbali.js) */
   function htmlRiga(riga, q, puoDecidere) {
-    const st = stato(q);
+    const superata = decisioneSuperata(q, riga.visita);
+    const st = superata
+      ? { codice: 'nessuna', aperta: true, testo: `${stato(q).testo} Il verbale è stato modificato dopo: va deciso di nuovo.` }
+      : stato(q);
     const colore = st.aperta ? '#b35c00' : '#2d7a06';
     const k = esc(riga.visita.visita_id);
     const testo = st.testo ? `<div style="font-size:12px;color:${colore};margin:4px 0 0">${st.aperta ? '&#9203;' : '&#9989;'} ${esc(st.testo)}</div>` : '';
@@ -235,7 +250,8 @@
     const r = await radice.RiepilogoVerbali.analizzaVisite(ids);
     const esiti = esitiDaRegistrare(r);
     if (esiti.length) {
-      const { error: eReg } = await radice.sb.rpc('visite_controllo_registra', { p_esiti: esiti, p_origine: origine || 'gestionale' });
+      const versione = radice.ControlloVerbale && radice.ControlloVerbale.VERSIONE;
+      const { error: eReg } = await radice.sb.rpc('visite_controllo_registra', { p_esiti: esiti, p_origine: origine || 'gestionale', p_versione: versione || null });
       if (eReg) throw new Error('non sono riuscito a registrare l\'esito del controllo: ' + (eReg.message || eReg));
     }
     const tutte = await leggi(ids);
@@ -302,7 +318,7 @@
     });
   }
 
-  const api = { testoProposto, stato, ultimePerVisita, nonDecisi, esitiDaRegistrare, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, boxTecnico, APERTE };
+  const api = { testoProposto, stato, ultimePerVisita, decisioneSuperata, nonDecisi, esitiDaRegistrare, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, boxTecnico, APERTE };
   radice.QuestioniVerbali = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

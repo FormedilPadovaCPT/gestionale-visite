@@ -121,7 +121,7 @@ const v = (o) => ({ visita_id: 1, nr_verbale: 'CPT/25_26/0001', data_visita: '20
   const testo = r.daSistemare.find((x) => x.visita.visita_id === 'ciclo2').avvisi.find((a) => a.chi === 'ritorno-non-dovuto').testo;
   assert.ok(/2ª visita del ciclo/.test(testo), 'e il testo dice che giudica sulla visita del ciclo');
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'riepilogo-verbali.js'), 'utf8');
-  assert.ok(/ciclo_visita, ciclo_rientro_giorni'/.test(src), 'il riepilogo legge il ciclo dal database');
+  assert.ok(/ciclo_visita, ciclo_rientro_giorni[,']/.test(src), 'il riepilogo legge il ciclo dal database');
 }
 
 console.log('riepilogo-verbali: tutti i controlli passati');
