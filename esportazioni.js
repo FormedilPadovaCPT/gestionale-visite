@@ -467,6 +467,19 @@ async function ceivEsportaPdf(){
     toast('PDF CEIV scaricato ✓','ok');
   }catch(e){ console.error('ceivEsportaPdf',e); _ceivStatus('Errore: '+(e.message||e), true); toast('Errore: '+(e.message||e),'err'); }
 }
+// Le due liste per la Cassa passano dal protocollo (03/12/2026, decisione 8): protocollo in uscita,
+// file nella cartella della Cassa col numero nel nome, bozza di «Invia protocollato». Solo la segreteria.
+async function _ceivProtocolla({ tipo, to, cc, dal, al, periodo, n, xlsxB64, pdfB64, stato }){
+  if(!window.__isSegreteria) throw new Error('Il protocollo e la bozza per la Cassa li prepara solo la segreteria.');
+  if(!window.CeivProtocollo) throw new Error('Modulo del protocollo per la Cassa non caricato: ricarica la pagina. Non è partito niente.');
+  const { data:ses } = await sb.auth.getSession();
+  return window.CeivProtocollo.prepara({ sb, tipo, to:[to], cc: cc?[cc]:[], dal, al, periodo, n, oggiIso: today(),
+    email: ses?.session?.user?.email || null, stato,
+    allegati:[
+      { ext:'xlsx', b64:xlsxB64, mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      { ext:'pdf',  b64:pdfB64,  mime:'application/pdf' },
+    ] });
+}
 async function ceivInviaMail(){
   if(!window.__isCoord){ toast('Funzione riservata alla segreteria','err'); return; }
   const to=($('ceiv-mail-to')?.value||'').trim();
@@ -478,24 +491,17 @@ async function ceivInviaMail(){
     if(!data.length){ _ceivStatus('Nessuna visita su cantieri con codice CNCE nel periodo.', true); toast('Nessuna visita trovata','warn'); return; }
     if(!confirm('Invio a CEIV\n\nA: '+to+(cc?'\nIn copia: '+cc:'')+'\nPeriodo: '+p.etichetta+'\nVisite: '+data.length+
       '\nAllegati: '+_ceivFname('Q','xlsx')+' e '+_ceivFname('R','pdf')+
-      '\n\nLa mail parte SUBITO e non si richiama. Hai gia\u2019 guardato i due file?\n\nOK = invia, Annulla = non inviare')){
-      _ceivStatus('Invio annullato: non e\u2019 partito niente.'); return; }
+      '\n\nPrendo un numero di protocollo in uscita alla Cassa, deposito i due file nella cartella della Cassa e preparo la bozza: la mail la mandi tu da Outlook. Hai gia\u2019 guardato i due file?\n\nOK = protocolla e prepara la bozza, Annulla = niente')){
+      _ceivStatus('Annullato: nessun protocollo preso.'); return; }
     _ceivStatus('⏳ Generazione allegati…');
     await window.libreria('xlsx'); await window.libreria('pdf');
     const xlsxB64 = XLSX.write(_ceivBuildWb(data), { type:'base64', bookType:'xlsx' });
     const pdfB64 = _ceivBuildDoc(data, p).output('datauristring').split(',')[1];
-    _ceivStatus('⏳ Invio email a CEIV…');
-    const { data:res, error } = await sb.functions.invoke('send-ceiv', { body:{
-      to:[to], cc: cc?[cc]:[], periodo: p.etichetta, nRighe: data.length,
-      attachments:[
-        { name:_ceivFname('Q','xlsx'), b64:xlsxB64, mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-        { name:_ceivFname('R','pdf'),  b64:pdfB64,  mime:'application/pdf' },
-      ] } });
-    if(error) throw error;
-    if(res && res.error) throw new Error(res.error);
-    _ceivStatus(`✓ Email inviata a ${to} (${data.length} visite).`);
-    toast('Email CEIV inviata ✓','ok');
-  }catch(e){ console.error('ceivInviaMail',e); _ceivStatus('Errore invio: '+(e.message||e), true); toast('Errore invio: '+(e.message||e),'err'); }
+    // (03/12/2026, decisione 8) dal protocollo, non piu' spedita da sola: ceiv-protocollo.js
+    const r = await _ceivProtocolla({ tipo:'visite', to, cc, dal:p.dal, al:p.al, periodo:p.etichetta, n:data.length, xlsxB64, pdfB64, stato:_ceivStatus });
+    _ceivStatus(`✓ Protocollo ${r.codice}: bozza scaricata per ${to} (${data.length} visite), i due file sono nella cartella della Cassa. Aprila da Outlook e premi Invia.`+(r.avvisi.length?' ⚠️ '+r.avvisi.join('; '):''), !!r.avvisi.length);
+    toast(`Protocollo ${r.codice}: bozza per la Cassa scaricata ✓`,'ok');
+  }catch(e){ console.error('ceivInviaMail',e); _ceivStatus(e.message||String(e), true); toast(e.message||String(e),'err'); }
 }
 window.ceivEsportaExcel=ceivEsportaExcel;
 window.ceivEsportaPdf=ceivEsportaPdf;
@@ -605,25 +611,18 @@ async function ceivImpInvia(){
     const r = await _ceiviDati(); if(!r) return;
     if(!confirm('Invio a CEIV – imprese presenti per cantiere\n\nA: '+to+(cc?'\nIn copia: '+cc:'')+'\nPeriodo: '+r.p.etichetta+'\n'+_ceiviEsito(r.data)+
       '\nAllegati: '+_ceiviFname('xlsx')+' e '+_ceiviFname('pdf')+
-      '\n\nLa mail parte SUBITO e non si richiama. Hai gia’ guardato i due file?\n\nOK = invia, Annulla = non inviare')){
-      _ceiviStatus('Invio annullato: non e’ partito niente.'); return; }
+      '\n\nPrendo un numero di protocollo in uscita alla Cassa, deposito i due file nella cartella della Cassa e preparo la bozza: la mail la mandi tu da Outlook. Hai gia’ guardato i due file?\n\nOK = protocolla e prepara la bozza, Annulla = niente')){
+      _ceiviStatus('Annullato: nessun protocollo preso.'); return; }
     _ceiviStatus('⏳ Generazione allegati…');
     const x = await _ceiviWb(r.data);
     const xlsxB64 = x.X.write(x.wb, { type:'base64', bookType:'xlsx' });
     await window.libreria('pdf');
     const pdfB64 = _ceiviDoc(r.data, r.p).output('datauristring').split(',')[1];
-    _ceiviStatus('⏳ Invio email a CEIV…');
-    const { data:res, error } = await sb.functions.invoke('send-ceiv', { body:{
-      to:[to], cc: cc?[cc]:[], periodo: r.p.etichetta, nRighe: r.data.length,
-      attachments:[
-        { name:_ceiviFname('xlsx'), b64:xlsxB64, mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-        { name:_ceiviFname('pdf'),  b64:pdfB64,  mime:'application/pdf' },
-      ] } });
-    if(error) throw error;
-    if(res && res.error) throw new Error(res.error);
-    _ceiviStatus(`✓ Email inviata a ${to}: `+_ceiviEsito(r.data)+'.');
-    toast('Email CEIV inviata ✓','ok');
-  }catch(e){ console.error('ceivImpInvia',e); _ceiviStatus('Invio non riuscito: '+(e.message||e), true); toast('Errore invio: '+(e.message||e),'err'); }
+    // (03/12/2026, decisione 8) dal protocollo, non piu' spedita da sola: ceiv-protocollo.js
+    const pr = await _ceivProtocolla({ tipo:'imprese', to, cc, dal:r.p.tutto?'1900-01-01':r.p.dal, al:r.p.al, periodo:r.p.etichetta, n:r.data.length, xlsxB64, pdfB64, stato:_ceiviStatus });
+    _ceiviStatus(`✓ Protocollo ${pr.codice}: bozza scaricata per ${to} (`+_ceiviEsito(r.data)+`), i due file sono nella cartella della Cassa. Aprila da Outlook e premi Invia.`+(pr.avvisi.length?' ⚠️ '+pr.avvisi.join('; '):''), !!pr.avvisi.length);
+    toast(`Protocollo ${pr.codice}: bozza per la Cassa scaricata ✓`,'ok');
+  }catch(e){ console.error('ceivImpInvia',e); _ceiviStatus(e.message||String(e), true); toast(e.message||String(e),'err'); }
 }
 window.ceivImpExcel=ceivImpExcel;
 window.ceivImpPdf=ceivImpPdf;

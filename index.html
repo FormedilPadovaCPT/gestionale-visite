@@ -1594,7 +1594,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
           <div class="adm-date-row" style="margin-top:10px">
             <div class="field" style="flex:1;min-width:220px"><label>Email CEIV (destinatario)</label><input type="email" id="ceiv-mail-to" placeholder="es. cantieri@ceivpadova.it" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff" oninput="this.style.color='#fff'"></div>
             <div class="field" style="min-width:200px"><label>In copia a (opz.)</label><input type="email" id="ceiv-mail-cc" placeholder="cc facoltativo" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff" oninput="this.style.color='#fff'"></div>
-            <button class="btn-primary" style="background:#565c66;border-color:#565c66" onclick="ceivInviaMail()">✉️ Invia a CEIV</button>
+            <button class="btn-primary" style="background:#565c66;border-color:#565c66" onclick="ceivInviaMail()" data-aiuto="Prende un numero di protocollo in uscita alla Cassa, mette Excel e PDF nella cartella della Cassa col numero nel nome e scarica la bozza: la mail la mandi tu da Outlook.">📄 Protocolla e prepara la mail a CEIV</button>
           </div>
           <div id="ceiv-status" style="font-size:12px;color:rgba(255,255,255,.6);margin-top:8px"></div>
         </div>
@@ -1608,7 +1608,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
             <div class="field" style="min-width:150px"><label>Al</label><input type="date" id="ceivi-al"></div>
             <button class="btn-primary" style="background:#27ae60;border-color:#1e8449" onclick="ceivImpExcel()">📊 Excel imprese</button>
             <button class="btn-primary" style="background:#e7500f;border-color:#c43f0a" onclick="ceivImpPdf()">📄 PDF imprese</button>
-            <button class="btn-primary" style="background:#565c66;border-color:#565c66" onclick="ceivImpInvia()">✉️ Invia imprese a CEIV</button>
+            <button class="btn-primary" style="background:#565c66;border-color:#565c66" onclick="ceivImpInvia()" data-aiuto="Prende un numero di protocollo in uscita alla Cassa, mette Excel e PDF nella cartella della Cassa col numero nel nome e scarica la bozza: la mail la mandi tu da Outlook.">📄 Protocolla e prepara la mail imprese a CEIV</button>
           </div>
           <div id="ceivi-status" style="font-size:12px;color:rgba(255,255,255,.6);margin-top:8px"></div>
         </div>
@@ -2575,7 +2575,7 @@ window.onunhandledrejection = function(e) {
 <script src="un-giro.js?v=1"></script>
 <script type="module">
 import { creaOsservatorio } from './osservatorio.js'
-import { creaEsportazioni } from './esportazioni.js?v=1'   // (13/11/2026) alzare ?v= quando il file cambia
+import { creaEsportazioni } from './esportazioni.js?v=2'   // (13/11/2026) alzare ?v= quando il file cambia
 import { creaReportOsservatorio } from './report-osservatorio.js?v=2'   // (13/11/2026) alzare ?v= quando il file cambia
 import { creaReportVisite } from './report-visite.js?v=1'   // (13/11/2026) alzare ?v= quando il file cambia
 import { creaCommittenti } from './committenti.js?v=1'   // (13/11/2026) alzare ?v= quando il file cambia
@@ -14579,6 +14579,7 @@ document.addEventListener('input',function(ev){
 <script src="persone-omonimi.js?v=2"></script>
 <script src="rettifica-invio.js?v=1"></script>
 <script src="ceiv-imprese.js?v=4"></script>
+<script src="ceiv-protocollo.js?v=1"></script>
 <script src="notifiche.js?v=8"></script>
 <script src="aiuto.js?v=41"></script>
 <script src="mail-respinte-tec.js?v=3"></script>
