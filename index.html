@@ -4955,11 +4955,26 @@ $('btn-mi-save').onclick=async()=>{
 }
 
 // ── MODAL CANTIERE ──
+/* (03/12/2026) I campi della scheda cantiere che differiscono davvero dai valori letti all'apertura.
+   I campi numerici della scheda (tipologie, durata, importo) si confrontano come numeri (3 e "3" sono lo stesso
+   valore); gli altri come testo senza spazi ai bordi, così un CAP o un codice con lo zero davanti resta com'è. Vuoto = null. */
+function _cantiereCambiati(orig,nuovi){
+  const out={}
+  for(const[k,v]of Object.entries(nuovi)){
+    const o=orig[k]
+    const num=typeof v==='number'||typeof o==='number'
+    const a=o==null||String(o).trim()===''?'':(num?String(Number(o)):String(o).trim())
+    const b=v==null||String(v).trim()===''?'':(num?String(Number(v)):String(v).trim())
+    if(a!==b)out[k]=v
+  }
+  return out
+}
 function resetModalCantiere(){
   ;['mc-ind','mc-civ','mc-etich','mc-cap','mc-cnce','mc-lotto','mc-cod-uni','mc-data-inizio','mc-data-ult','mc-comune-cod','mc-tip-ope-altro','mc-descr'].forEach(id=>{const el=$(id);if(el)el.value=''})
   const com=$('mc-com');if(com){com.querySelectorAll('option[data-extra="1"]').forEach(o=>o.remove());com.value=''}
   { const w=$('mc-com-altro-wrap');if(w)w.classList.add('hidden');const i=$('mc-com-altro');if(i)i.value='';const l=$('mc-com-altro-lista');if(l)l.innerHTML='';const n=$('mc-com-altro-info');if(n)n.textContent='Si sceglie dall\'elenco ISTAT: il codice per l\'Osservatorio si compila da solo.' }
   window._editCantComuneOrig=null
+  window._editCantOrig=null
   const ti=$('mc-tip-int');if(ti)ti.value=''
   const to=$('mc-tip-ope');if(to)to.value=''
   const du=$('mc-durata');if(du)du.value=''
@@ -5235,8 +5250,16 @@ $('btn-mc-save').onclick=async()=>{
   fields.cantiere_committente_id=vGet('mc-comm-id').trim()||null
   // Modalità modifica (da coordinatore)
   if(window._editCantId){
-    const{error}=await sb.from('cantieri').update(fields).eq('cantiere_id',window._editCantId)
-    if(error){toast('Errore aggiornamento cantiere: '+error.message,'err');return}
+    /* (03/12/2026, controllo di coerenza) APRIRE E SALVARE NON CAMBIA NIENTE: si scrive solo ciò che è cambiato rispetto
+       a quando la scheda si è aperta. Prima si riscrivevano tutti i campi: un salvataggio rimetteva i valori vecchi
+       sopra una correzione fatta altrove nel frattempo, e una tendina senza il valore del database lo svuotava. */
+    const _o=window._editCantOrig
+    if(!_o){toast('Scheda del cantiere non caricata: riaprila','err');return}
+    const upd=_cantiereCambiati(_o,fields)
+    if(Object.keys(upd).length){
+      const{error}=await sb.from('cantieri').update(upd).eq('cantiere_id',window._editCantId)
+      if(error){toast('Errore aggiornamento cantiere: '+error.message,'err');return}
+    }
     // La posizione si salva con un UPDATE separato: il trigger trg_reset_geocode azzera
     // lat/lng quando cambia l'indirizzo, quindi scriverla nello stesso update la perderebbe.
     const _gp=(typeof mcGeoPatch==='function')?mcGeoPatch():null
@@ -12309,6 +12332,7 @@ async function admEditCantiere(cantId) {
   if (error || !c) { toast('Cantiere non trovato', 'err'); return }
   resetModalCantiere()
   window._editCantId = cantId
+  window._editCantOrig = c   // (03/12/2026) i valori di quando la scheda si apre: al salvataggio si scrive solo ciò che è cambiato
   $('modal-cant-title').textContent = '✏️ Modifica cantiere'
   vSet('mc-ind', c.cantiere_indirizzo || '')
   vSet('mc-civ', c.cantiere_civico || '')
@@ -12346,7 +12370,7 @@ async function admEditCantiere(cantId) {
   mcCapAggiorna()
   if ($('mc-tip-int') && c.cantiere_tip_int) selComEScritto($('mc-tip-int'), c.cantiere_tip_int)   // 04/10/2026: il 5 («Altro», 169 cantieri) resta visibile invece di diventare vuoto
   if ($('mc-tip-ope') && c.cantiere_tip_ope) {
-    $('mc-tip-ope').value = c.cantiere_tip_ope
+    selComEScritto($('mc-tip-ope'), c.cantiere_tip_ope)   // 03/12/2026: un codice fuori elenco resta visibile invece di diventare vuoto
     if (c.cantiere_tip_ope == 16 && c.cantiere_tip_ope_altro) $('mc-tip-ope-altro-wrap')?.classList.remove('hidden')
   }
   if ($('mc-durata') && c.cantiere_durata) selComEScritto($('mc-durata'), c.cantiere_durata)
