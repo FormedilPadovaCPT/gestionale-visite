@@ -99,6 +99,13 @@
           oraA: v.ora_fine,
           dataRitorno: v.data_ritorno,
           accCant: v.acc_cant,
+          /* (03/12/2026) dal 1° ottobre la regola dei ritorni si legge sulla VISITA DEL CICLO, come fa il verbale
+             quando si salva (index.html, ControlloVerbale.verifica). Senza, il riepilogo giudicava sull'accesso e
+             segnalava «ritorno non dovuto» su 1ª visite del ciclo con IPC basso, dove il ritorno a 22 giorni è
+             previsto: cinque verbali di Caon fermavano la fattura per niente. «Autorizzata» (4ª-5ª visita con IPC
+             medio) la dice il database: ha scritto i giorni di rientro del ciclo. */
+          cicloVisita: v.ciclo_visita != null ? v.ciclo_visita : null,
+          cicloAutorizzata: v.ciclo_visita != null && v.ciclo_rientro_giorni != null,
           /* i verbali compilati nell'app hanno nome e cognome separati; quelli importati
              dal modulo Google hanno il solo `nom_ppre` (178 su 178 fra giugno e agosto 2026).
              Senza questo ripiego il riepilogo segnalerebbe quasi ogni verbale storico. */
@@ -160,7 +167,7 @@
     return completa((visite || []).filter((v) => !v.elimina));
   }
 
-  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito';
+  const CAMPI = 'visita_id, nr_verbale, data_visita, ora_visita, ora_fine, data_ritorno, acc_cant, ipc, oss_tec, note_lav, ppre_nome, ppre_cog, nom_ppre, qual_ppre, cantiere_id, impresa_id, tecnico_id, elimina, stato, fp_tipo, fp_esito, ciclo_visita, ciclo_rientro_giorni';
 
   /* (20/10/2026) gli stessi controlli su un elenco di verbali, non su un mese: li usa la Zona
      Coordinatore prima di approvare una fattura (questioni-verbali.js, controllaFattura) */

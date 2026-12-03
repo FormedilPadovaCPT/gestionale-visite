@@ -100,7 +100,28 @@ const v = (o) => ({ visita_id: 1, nr_verbale: 'CPT/25_26/0001', data_visita: '20
   const sql = require('fs').readFileSync(require('path').join(__dirname, '..', 'supabase', 'sql', '2026_11_03_fatture_pendenze_coordinatore.sql'), 'utf8');
   assert.ok(/v\.fp_tipo is not null and v\.fp_esito is null/.test(sql), 'fuori procedura da decidere = pendenza della fattura');
   assert.ok(/Visite fuori procedura/.test(sql), 'il messaggio dice dove si chiude');
-  assert.ok(/fp_tipo, fp_esito'/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'riepilogo-verbali.js'), 'utf8')), 'il riepilogo legge i campi del fuori procedura');
+  assert.ok(/fp_tipo, fp_esito[,']/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'riepilogo-verbali.js'), 'utf8')), 'il riepilogo legge i campi del fuori procedura');
+}
+
+/* (03/12/2026) dal 1° ottobre la regola dei ritorni si legge sulla visita del ciclo, come al salvataggio del verbale.
+   Caso vero: verbali di Caon al 2° accesso, 1ª visita del ciclo, IPC basso, ritorno a 21 giorni: previsto (22 giorni),
+   ma il riepilogo giudicava sull'accesso e diceva «ritorno non dovuto», fermando la fattura. */
+{
+  const basso = (id) => [{ visita_id: id, codice: '3.1', valore: 'OSS', nota: 'Segnaletica da completare' }];
+  const base = { data_visita: '2026-11-03', data_ritorno: '2026-11-24', acc_cant: '2', oss_tec: 'Cantiere in fase di getto.' };
+  const r = riepiloga([
+    v({ ...base, visita_id: 'ciclo1', cantiere_id: 'C1', ciclo_visita: 1, ciclo_rientro_giorni: 22 }),
+    v({ ...base, visita_id: 'ciclo2', cantiere_id: 'C2', ciclo_visita: 2, ciclo_rientro_giorni: null }),
+    v({ ...base, visita_id: 'storico', cantiere_id: 'C3' }),
+  ], [...basso('ciclo1'), ...basso('ciclo2'), ...basso('storico')], {}, analizza, '2026-12-03');
+  const ritorno = (id) => (r.daSistemare.find((x) => x.visita.visita_id === id) || { avvisi: [] }).avvisi.map((a) => a.chi);
+  assert.ok(!ritorno('ciclo1').includes('ritorno-non-dovuto'), '1ª visita del ciclo con IPC basso: il ritorno è previsto');
+  assert.ok(ritorno('ciclo2').includes('ritorno-non-dovuto'), '2ª visita del ciclo con IPC basso: niente ritorno');
+  assert.ok(ritorno('storico').includes('ritorno-non-dovuto'), 'senza ciclo resta la regola sul numero di accesso');
+  const testo = r.daSistemare.find((x) => x.visita.visita_id === 'ciclo2').avvisi.find((a) => a.chi === 'ritorno-non-dovuto').testo;
+  assert.ok(/2ª visita del ciclo/.test(testo), 'e il testo dice che giudica sulla visita del ciclo');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'riepilogo-verbali.js'), 'utf8');
+  assert.ok(/ciclo_visita, ciclo_rientro_giorni'/.test(src), 'il riepilogo legge il ciclo dal database');
 }
 
 console.log('riepilogo-verbali: tutti i controlli passati');
