@@ -9434,7 +9434,8 @@ function attachPersonAC(cfg){
   let items=[]
   const hideL=()=>list.classList.add('hidden')
   const showAt=el=>{const r=el.getBoundingClientRect();list.style.left=(r.left+window.scrollX)+'px';list.style.top=(r.bottom+window.scrollY+2)+'px';list.classList.remove('hidden')}
-  const pick=r=>{
+  const pick=r0=>{
+    const r=_senzaRiservati(r0)   // (03/12/2026) i contatti riservati non entrano nel verbale
     if(cfg.ruolo&&r.persona_id)window._persScelta[cfg.ruolo]=r.persona_id
     const set=(id,v)=>{const el=$(id);if(el&&v)el.value=v}
     if(cfg.titolo&&r.titolo){const s=$(cfg.titolo);if(s&&[...s.options].some(o=>o.value===r.titolo||o.text===r.titolo))s.value=r.titolo}
@@ -9515,7 +9516,20 @@ let _mpNewRuolo=null
 function _normPers(s){
   return String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
 }
-function _applyPersonaAlForm(ruolo,r){
+/* (03/12/2026, controllo di coerenza) I CONTATTI RISERVATI NON ENTRANO NEL VERBALE DA SOLI.
+   persone.contatti_riservati dice quali e-mail e telefoni sono solo per la segreteria (25/09/2026):
+   la Rubrica li nasconde, ma la scelta di una persona nel modulo della visita li copiava nel verbale,
+   che poi esce verso imprese e professionisti. Qui si tolgono, per chiunque compili: se servono
+   davvero, si scrivono a mano. */
+function _senzaRiservati(r){
+  const ris=(r&&r.contatti_riservati)||[]
+  if(!ris.length)return r
+  const o={...r}
+  for(const k of ris)if(k in o)o[k]=null
+  return o
+}
+function _applyPersonaAlForm(ruolo,r0){
+  const r=_senzaRiservati(r0)
   const cfg=_PERS_CFG[ruolo];if(!cfg||!r)return
   if(r.persona_id)window._persScelta[ruolo]=r.persona_id
   const set=(id,v)=>{const el=$(id);if(el&&v)el.value=v}
@@ -13358,8 +13372,12 @@ async function showRubricaDetail(tipo, id){
       $('rub-detail-body').innerHTML=html
     }
     else if(tipo==='persona'){
-      const{data:r,error}=await sb.from('persone').select('*').eq('persona_id',id).single()
-      if(error||!r){toast('Persona non trovata','err');hide('modal-rub-detail');return}
+      const{data:r0,error}=await sb.from('persone').select('*').eq('persona_id',id).single()
+      if(error||!r0){toast('Persona non trovata','err');hide('modal-rub-detail');return}
+      /* (03/12/2026) come la ricerca e la scheda di modifica: i contatti riservati li vede solo la segreteria */
+      const r=window.__isSegreteria?r0:_senzaRiservati(r0)
+      const _risP=r0.contatti_riservati||[]
+      const _rp=(v,campo,html)=>v?(html||esc(v)):(!window.__isSegreteria&&_risP.includes(campo)?'🔒 riservato (solo segreteria)':'')
       const nome=[r.titolo,r.nome,r.cognome].filter(Boolean).join(' ')
       $('rub-detail-title').textContent=`🧑 ${nome||'–'}`
       $('rub-detail-badge').innerHTML=`<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:#f3e8fd;color:#8e44ad">PERSONA</span>`
@@ -13370,10 +13388,10 @@ async function showRubricaDetail(tipo, id){
         ['Data di nascita',r.data_nascita?fmtDate(r.data_nascita):''],
         ['Comune di nascita',r.comune_nascita],['Sesso',r.sesso],
         ['Qualifica',r.qualifica],
-        ['Email',r.email?`<a href="mailto:${esc(r.email)}" style="color:var(--orange)">${esc(r.email)}</a>`:''],
-        ['Email 2',r.email2],['Email 3',r.email3],
-        ['Telefono',r.telefono?`<a href="tel:${esc(r.telefono)}" style="color:var(--orange)">${esc(r.telefono)}</a>`:''],
-        ['Telefono 2',r.telefono2],
+        ['Email',_rp(r.email,'email',`<a href="mailto:${esc(r.email)}" style="color:var(--orange)">${esc(r.email)}</a>`)],
+        ['Email 2',_rp(r.email2,'email2')],['Email 3',_rp(r.email3,'email3')],
+        ['Telefono',_rp(r.telefono,'telefono',`<a href="tel:${esc(r.telefono)}" style="color:var(--orange)">${esc(r.telefono)}</a>`)],
+        ['Telefono 2',_rp(r.telefono2,'telefono2')],
         ['Ruoli',(r.ruoli||[]).join(', ')],
       ])
       if(r.note?.trim()) html+=qdSec('Note')+`<div class="qd-note">${esc(r.note)}</div>`
