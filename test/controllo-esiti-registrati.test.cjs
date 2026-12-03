@@ -52,7 +52,9 @@ const pos = (id) => html.indexOf(`id="${id}"`);
 assert.ok(pos('dash-fatture') > 0 && pos('dash-riepilogo-verbali') > pos('dash-fatture'), '«Verbali da sistemare» sotto le fatture ferme');
 assert.ok(pos('dash-critici') > pos('dash-riepilogo-verbali'), 'i cantieri critici dopo i verbali da sistemare');
 assert.ok(pos('adm-decisioni') > pos('adm-visite-mese') && pos('adm-decisioni') < pos('adm-chat-membri'), 'le questioni per il Direttore subito prima della chat del team');
-assert.ok(/<script src="questioni-verbali\.js\?v=3"><\/script>/.test(html) && /<script src="riepilogo-verbali\.js\?v=5"><\/script>/.test(html), 'versioni degli script aggiornate');
+/* (03/12/2026) le versioni almeno quelle del 03/12 mattina: dopo si alzano, e il test non va riscritto a ogni giro */
+const ver = (f) => +((html.match(new RegExp(`<script src="${f}\\.js\\?v=(\\d+)"></script>`)) || [])[1] || 0);
+assert.ok(ver('questioni-verbali') >= 3 && ver('riepilogo-verbali') >= 5, 'versioni degli script aggiornate');
 
 /* ── il database ── */
 assert.ok(/create table if not exists public\.visite_controllo_esiti/.test(sql), 'la tabella degli esiti');
