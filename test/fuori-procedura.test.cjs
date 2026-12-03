@@ -107,8 +107,7 @@ assert.ok(/serieProposta && !rettifica/.test(sendv) && /servizi\/\?pagina=visita
 
 /* ── il database ── */
 assert.ok(/add column if not exists fp_tipo text/.test(sql) && /fp_tipo in \('archiviato','anticipato'\)/.test(sql), 'le colonne');
-assert.ok(/fin := case when v_ceiv then 30 else 90 end/.test(sql), '30 giorni C.E.I.V. attiva, 90 altrimenti');
-assert.ok(/v_ceiv := \(v_cassa = 'Attiva'\)/.test(sql), 'sospesa e cessata contano 90 (eccezione dichiarata)');
+/* la finestra di 30/90 giorni del 13/10 è superata dal 03/12/2026: 30 giorni per tutte (in fondo al file) */
 assert.ok(/if p_data < dovuto - 7 then tipo := 'anticipato'/.test(sql), 'tolleranza di una settimana sul rientro anticipato');
 assert.ok(/new\.tipo_accesso not in \(5, 7\) or new\.incarico_id is not null/.test(sql), 'solo le visite ordinarie senza incarico');
 assert.ok(/new\.data_visita < date '2026-10-14'/.test(sql), 'lo storico non si rietichetta');
@@ -141,5 +140,16 @@ assert.ok(/n_acc := coalesce\(nullif\(nullif\(regexp_replace\(coalesce\(u\.acc_c
 assert.ok(!/count\(\*\) into n_acc/.test(corpoCI), 'fp_controllo_int non conta più le visite per la regola');
 assert.ok(/regexp_replace\(coalesce\(u\.acc_cant::text, ''\)[^\n]*as n,/.test(corpoRD), 'fp_rientri_dovuti legge acc_cant');
 assert.ok(/calcRientroFormedil\(v\.data_visita, v\.acc_cant, ipc\)/.test(html), 'lo scadenzario legge acc_cant: se cambia, cambiano anche queste due');
+
+/* (03/12/2026, deciso dall'utente: «a 30 per tutte») il tempo adeguato dopo l'archiviazione è di 30 giorni per
+   tutte le imprese: non conta più se l'impresa principale è iscritta C.E.I.V. Il resto della funzione resta com'era. */
+const sql1203 = fs.readFileSync(path.join(dir, 'supabase', 'sql', '2026_12_03_fuori_procedura_30_giorni_per_tutte.sql'), 'utf8');
+const corpo1203 = sql1203.slice(sql1203.indexOf('create or replace function public.fp_controllo_int'));
+assert.ok(/\n    fin := 30;\n/.test(corpo1203), '30 giorni per tutte');
+assert.ok(!/v_ceiv|stato_cassa|then 30 else 90/.test(corpo1203), 'la Cassa non conta più per la finestra');
+assert.ok(/if passati < fin then tipo := 'archiviato'/.test(corpo1203) && /if p_data < dovuto - 7 then tipo := 'anticipato'/.test(corpo1203), 'archiviato e rientro anticipato come prima');
+assert.ok(/n_acc := coalesce\(nullif\(nullif\(regexp_replace\(coalesce\(u\.acc_cant::text, ''\)/.test(corpo1203) && /u\.ciclo_esito in \('fermo', 'critico'\)/.test(corpo1203), 'accesso del verbale e ciclo fermo o critico come prima');
+assert.ok(!/ceiv_attiva|\(90 giorni:|90 per le altre|90 negli altri casi/.test(js),'l\'avviso non parla più di C.E.I.V. né di 90 giorni');
+assert.ok(/30 giorni per tutte le imprese/.test(js), 'la spiegazione nella Zona Coordinatore dice 30 giorni per tutte');
 
 console.log('fuori-procedura: ok');

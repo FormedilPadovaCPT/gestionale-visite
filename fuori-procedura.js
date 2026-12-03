@@ -13,8 +13,8 @@
    1. quando il tecnico sceglie un cantiere per una VISITA ORDINARIA
       («Programmata» o «Dal CPT», senza incarico) chiede al database
       (fp_controllo) se il cantiere è archiviato da meno del tempo
-      adeguato — 30 giorni se l'impresa principale è C.E.I.V. attiva,
-      90 negli altri casi — oppure se il rientro dovuto è più di una
+      adeguato — 30 giorni per tutte le imprese dal 03/12/2026 (prima
+      dipendeva dall'iscrizione C.E.I.V. dell'impresa principale) — oppure se il rientro dovuto è più di una
       settimana più in là. Se sì apre l'avviso: ultima visita, i
       rientri dovuti nella sua zona (la parte che sposta l'attenzione
       dove serve), e chiede PERCHÉ torna: fase nuova, impresa nuova,
@@ -143,7 +143,7 @@
     if (tipo === 'archiviato') {
       return `<h3 style="color:#b35c00">⚠️ Questo cantiere è archiviato dalla procedura</h3>
         <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
-        <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> La procedura (Rev. 4, § 4.6) archivia il cantiere alla 2ª visita con IPC assente o basso, e dalla 3ª in poi se l'IPC non è alto: dopo si torna solo a una <b>fase di lavoro nuova</b>, e non prima di <b>${esc(j.finestra_gg || '?')} giorni</b> ${j.ceiv_attiva ? '(impresa principale iscritta C.E.I.V. e attiva)' : '(90 giorni: impresa principale non iscritta C.E.I.V., sospesa o cessata)'}. Dall'ultima visita ne sono passati <b>${esc(j.giorni_passati != null ? j.giorni_passati : '?')}</b>.${visita}</p>`;
+        <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> La procedura (Rev. 4, § 4.6) archivia il cantiere alla 2ª visita con IPC assente o basso, e dalla 3ª in poi se l'IPC non è alto: dopo si torna solo a una <b>fase di lavoro nuova</b>, e non prima di <b>${esc(j.finestra_gg || '?')} giorni</b>. Dall'ultima visita ne sono passati <b>${esc(j.giorni_passati != null ? j.giorni_passati : '?')}</b>.${visita}</p>`;
     }
     return `<h3 style="color:#b35c00">⚠️ Rientro anticipato</h3>
       <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
@@ -346,7 +346,7 @@
       : (rie.error ? '' : '<p style="font-size:12px;color:#888;margin:4px 0">Nessun tecnico nel mese.</p>');
     box.innerHTML = `<div class="card" style="border-left:4px solid #b35c00;color:#222;text-align:left">
       <h3 style="color:#565c66">⚠️ Visite fuori procedura <span style="color:#b35c00">— ${attese.length} da decidere</span></h3>
-      <p style="font-size:12px;color:#666;margin:4px 0 6px">Visite ordinarie tornate su un cantiere archiviato dalla procedura prima del tempo adeguato (30 giorni per le imprese C.E.I.V. attive, 90 per le altre) o più di una settimana prima del rientro dovuto. Il tecnico ha scritto il motivo; il verbale all'impresa è uscito come sempre. Approva solo il Coordinatore; il motivo resta interno. Il problema vero non è la visita in più, ma quella che manca dove serviva: per questo accanto ci sono i rientri dovuti e scaduti.</p>
+      <p style="font-size:12px;color:#666;margin:4px 0 6px">Visite ordinarie tornate su un cantiere archiviato dalla procedura prima del tempo adeguato (30 giorni per tutte le imprese) o più di una settimana prima del rientro dovuto. Il tecnico ha scritto il motivo; il verbale all'impresa è uscito come sempre. Approva solo il Coordinatore; il motivo resta interno. Il problema vero non è la visita in più, ma quella che manca dove serviva: per questo accanto ci sono i rientri dovuti e scaduti.</p>
       ${errori.length ? `<p style="font-size:12px;color:#c0392b;margin:4px 0 6px">Non sono riuscito a leggere tutto (${esc(errori.join('; '))}): ricarica prima di concludere che non c'è niente.</p>` : ''}
       ${attese.length ? attese.map(rigaAttesa).join('') : (att.error ? '' : '<p style="font-size:12px;color:#2d7a06;margin:4px 0">Nessuna visita in attesa di decisione.</p>')}
       ${decise.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#565c66">Ultime decisioni (${decise.length})</summary>${decise.map(rigaDecisa).join('')}</details>` : ''}
