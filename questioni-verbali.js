@@ -110,6 +110,25 @@
       .map((id) => ({ visita_id: id, avvisi: (avvisiDi[id] || []).map((a) => ({ chi: a.chi || '', testo: a.testo || '' })) }));
   }
 
+  /* (04/12/2026, controllo di coerenza, sezione C) perché il controllo non è riuscito a guardare un verbale:
+     il testo dell'avviso «errore», per verbale. Serve a dire PERCHÉ la fattura è ferma: prima il database la
+     rifiutava («verbale non controllato») mentre la segreteria vedeva «Approva» acceso e la Zona nessuna fattura ferma. */
+  function motiviNonGuardati(r) {
+    const out = {};
+    for (const x of (r && r.daSistemare) || []) {
+      const e = (x.avvisi || []).find((a) => a.chi === 'errore');
+      if (e && x.visita) out[x.visita.visita_id] = e.testo || 'il controllo non è riuscito a guardarlo';
+    }
+    return out;
+  }
+
+  /* i verbali che il database considera non controllati (fattura_verbali_da_controllare, lo stesso criterio
+     del trigger che rifiuta l'approvazione), col motivo quando il controllo l'ha detto */
+  function conMotivo(righe, motivi) {
+    return (righe || []).map((v) => ({ visita_id: v.visita_id, nr_verbale: v.nr_verbale || '',
+      motivo: (motivi || {})[v.visita_id] || 'nessun controllo registrato dopo l\'ultima modifica del verbale' }));
+  }
+
   /* ---------- da qui in giù serve il browser ---------- */
 
   /* decidono il Coordinatore e la segreteria (20/10/2026 sera); il database lo ricontrolla */
@@ -245,7 +264,7 @@
     const { data: pp, error } = await radice.sb.from('s_prestazioni').select('visita_id').eq('fattura_id', fatturaId);
     if (error) throw error;
     const ids = (pp || []).map((p) => p.visita_id).filter(Boolean);
-    if (!ids.length) return { nonDecisi: [], aperte: [] };
+    if (!ids.length) return { nonDecisi: [], aperte: [], daControllare: [] };
     if (!radice.RiepilogoVerbali || !radice.RiepilogoVerbali.analizzaVisite) throw new Error('manca il modulo del riepilogo dei verbali');
     const r = await radice.RiepilogoVerbali.analizzaVisite(ids);
     const esiti = esitiDaRegistrare(r);
@@ -256,10 +275,52 @@
     }
     const tutte = await leggi(ids);
     const perVisita = ultimePerVisita(tutte);
+    /* (04/12/2026) che cosa resta senza controllo: lo dice il database, con lo stesso criterio del trigger */
+    const { data: dc, error: eDc } = await radice.sb.rpc('fattura_verbali_da_controllare', { p_fattura: fatturaId });
+    if (eDc) throw new Error('non sono riuscito a leggere quali verbali restano da controllare: ' + (eDc.message || eDc));
     return {
       nonDecisi: nonDecisi(r.daSistemare, perVisita),
       aperte: tutte.filter((q) => APERTE.includes(q.esito)),
+      daControllare: conMotivo(dc, motiviNonGuardati(r)),
     };
+  }
+
+  /* ── le fatture ferme: una sola lista per il riquadro della Zona e per il numero di Oggi ── */
+  /* (04/12/2026, controllo di coerenza, sezione C) prima il numero di Oggi contava con fattura_questioni_aperte
+     senza eseguire il controllo e con .limit(40) senza ordine, il riquadro della Zona eseguiva il controllo e
+     ordinava per numero: i due numeri potevano non coincidere. Ora tutti e due chiamano questa funzione.
+     Una fattura è ferma se il database trova un verbale che la blocca, se il controllo non è riuscito a girare
+     o se resta un verbale che il controllo non è riuscito a guardare: in tutti e tre i casi non si approva.
+     Due chiamate insieme (Oggi e la Zona) fanno un giro solo. */
+  const STATI_DA_APPROVARE = ['ricevuta', 'verificata', 'standby'];
+  let giroFatture = null;
+  function fattureFerme(origine) {
+    if (giroFatture) return giroFatture;
+    giroFatture = (async () => {
+      const sb = radice.sb;
+      const { data, error } = await sb.from('s_fatture_tecnici')
+        .select('id,tecnico_nome,numero,data_fattura,importo,stato,standby_motivo')
+        .in('stato', STATI_DA_APPROVARE).order('id', { ascending: false }).limit(40);
+      if (error) throw Object.assign(new Error(error.message), { cosa: 'le fatture dei tecnici' });
+      const righe = data || [];
+      const blocchi = {}, nonControllate = {}, daControllare = {};
+      /* prima il controllo, una fattura alla volta per non caricare il database */
+      for (const f of righe) {
+        try {
+          const c = await controllaFattura(f.id, origine);
+          if (c.daControllare && c.daControllare.length) daControllare[f.id] = c.daControllare;
+        } catch (e) { nonControllate[f.id] = (e && e.message) || String(e); }
+      }
+      if (righe.length) {
+        const { data: bb, error: eb } = await sb.rpc('fattura_questioni_aperte', { p_fatture: righe.map((f) => f.id) });
+        if (eb) throw Object.assign(new Error(eb.message), { cosa: 'i verbali che fermano le fatture' });
+        (bb || []).forEach((b) => (blocchi[b.fattura_id] = blocchi[b.fattura_id] || []).push(b));
+      }
+      const ferme = righe.filter((f) => (blocchi[f.id] || []).length || nonControllate[f.id] || daControllare[f.id]);
+      return { righe, blocchi, nonControllate, daControllare, ferme };
+    })();
+    giroFatture.then(() => { giroFatture = null; }, () => { giroFatture = null; });
+    return giroFatture;
   }
 
   /* ── il riquadro del tecnico, nella pagina Oggi ── */
@@ -318,7 +379,7 @@
     });
   }
 
-  const api = { testoProposto, stato, ultimePerVisita, decisioneSuperata, nonDecisi, esitiDaRegistrare, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, boxTecnico, APERTE };
+  const api = { testoProposto, stato, ultimePerVisita, decisioneSuperata, nonDecisi, esitiDaRegistrare, motiviNonGuardati, conMotivo, leggi, aperteDelMese, possoDecidere, segnala, passa, risolta, htmlRiga, controllaFattura, fattureFerme, boxTecnico, APERTE };
   radice.QuestioniVerbali = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

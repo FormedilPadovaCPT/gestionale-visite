@@ -42,8 +42,10 @@ assert.ok(cf.indexOf('visite_controllo_registra') < cf.indexOf('await leggi(ids)
 
 /* ── la Zona Coordinatore: il database è la sola fonte di ciò che ferma una fattura ── */
 const lf = html.slice(html.indexOf('async function loadFattureCoord'), html.indexOf('window.loadFattureCoord=loadFattureCoord'));
-assert.ok(lf.indexOf("controllaFattura(r.id,'zona coordinatore')") > 0, 'il controllo gira per ogni fattura e registra');
-assert.ok(lf.indexOf('controllaFattura(r.id') < lf.indexOf("rpc('fattura_questioni_aperte'"), 'prima il controllo, poi la lettura dal database');
+/* (04/12/2026) il giro sta in QuestioniVerbali.fattureFerme, lo stesso del numero di Oggi */
+const ff = js.slice(js.indexOf('function fattureFerme'), js.indexOf('const api ='));
+assert.ok(/fattureFerme\('zona coordinatore'\)/.test(lf) && ff.indexOf('controllaFattura(f.id, origine)') > 0, 'il controllo gira per ogni fattura e registra');
+assert.ok(ff.indexOf('controllaFattura(f.id') < ff.indexOf("rpc('fattura_questioni_aperte'"), 'prima il controllo, poi la lettura dal database');
 assert.ok(!/daDecidere\[r\.id\]=/.test(lf), 'i verbali da decidere non si contano più due volte (nel browser e nel database)');
 assert.ok(/\^da decidere:/.test(lf), 'nel riquadro i «da decidere» restano distinti dalle altre pendenze');
 

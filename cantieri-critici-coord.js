@@ -293,7 +293,7 @@
      della check-list compresi) solo per scrivere i tre numeri del riquadro «Nella Zona Coordinatore ti aspettano».
      Il 21/10 quella raffica, ripetuta a ogni apertura, ha messo in coda il database. Qui gli stessi tre numeri con
      tre conteggi e le stesse regole dei riquadri: fatture ricevute, verificate o in stand-by che un verbale ferma
-     (loadFattureCoord, al massimo 40, poi fattura_questioni_aperte: dal 02/12/2026), casi critici non chiusi né annullati (carica, al massimo 40), questioni decise da prendere in
+     (QuestioniVerbali.fattureFerme, la stessa lista del riquadro, controllo compreso: dal 04/12/2026), casi critici non chiusi né annullati (carica, al massimo 40), questioni decise da prendere in
      carico (direzione.js, decisioniBox). La Zona si riempie quando la si apre. */
   async function contaPerOggi() {
     const nav = $('nav-admin');
@@ -306,15 +306,11 @@
       return tetto ? Math.min(count || 0, tetto) : (count || 0);
     };
     const testa = { count: 'exact', head: true };
-    /* le fatture che un verbale ferma: le stesse del riquadro (stato aperto, al massimo 40, poi i blocchi) */
+    /* le fatture ferme: la stessa lista del riquadro (04/12/2026, controllo di coerenza: prima qui si contava
+       senza eseguire il controllo dei verbali e con .limit(40) senza ordine, e il numero poteva non coincidere) */
     const fattureFerme = async () => {
-      const { data, error } = await sb.from('s_fatture_tecnici').select('id').in('stato', ['ricevuta', 'verificata', 'standby']).limit(40);
-      if (error) throw new Error(error.message);
-      const ids = (data || []).map((x) => x.id);
-      if (!ids.length) return 0;
-      const { data: bb, error: eb } = await sb.rpc('fattura_questioni_aperte', { p_fatture: ids });
-      if (eb) throw new Error(eb.message);
-      return new Set((bb || []).map((b) => b.fattura_id)).size;
+      if (!window.QuestioniVerbali || !window.QuestioniVerbali.fattureFerme) throw new Error('pagina non aggiornata, ricaricala');
+      return (await window.QuestioniVerbali.fattureFerme('oggi')).ferme.length;
     };
     const vede = await possoVedere();
     const r = await Promise.allSettled([
