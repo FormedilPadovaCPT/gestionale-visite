@@ -96,7 +96,7 @@ window.AIUTO_TESTI = {
   'v:scadenze': 'I cantieri con non conformità da rivedere: la regola Formedil calcola quando tornare. Dal telefono li vedi sulla mappa.',
   'v:incarichi': 'Le visite che la segreteria ti ha assegnato: serie di visite, richieste delle imprese, stage, segnalazioni. Si accettano o si rifiutano da qui.',
   'nav-assev': 'Apre in un\'altra scheda l\'app dell\'asseverazione MOG. Il gestionale resta aperto qui: le visite si registrano sempre in questa app, le pratiche di asseverazione nell\'altra.',
-  'nav-admin': 'La Zona Coordinatore: statistiche su un periodo a scelta, bacheca avvisi, fatture dei tecnici da approvare e cantieri critici.',
+  'nav-admin': 'La Zona Coordinatore: statistiche su un periodo a scelta, bacheca avvisi, fatture dei tecnici ferme per verbali da sistemare e cantieri critici.',
   'nav-committenti': 'L\'anagrafica dei committenti, con la ricerca dei duplicati e l\'unione delle schede.',
   'nav-segreteria': 'Le funzioni della segreteria: riapertura dei verbali definitivi, chiusura dei cantieri, importazioni e report.',
   'btn-manuale': 'Scarica il manuale d\'uso nell\'ultima versione pubblicata. Non serve tenerne una copia: qui trovi sempre quello aggiornato.',

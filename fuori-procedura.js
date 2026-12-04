@@ -3,8 +3,10 @@
    Coordinatore (13/10/2026, scelte dell'utente dopo la proposta del 12/10
    e la mail al Coordinatore).
 
-   La procedura Rev. 4 (§ 4.6) archivia il cantiere alla 2ª visita con IPC
-   assente o basso, e dalla 3ª in poi se l'IPC non è alto: dopo si torna
+   La procedura Rev. 4 (§ 4.6) archivia il cantiere quando la visita non
+   trova rilievi, o alla 2ª visita del CICLO con IPC basso (dal 1° ottobre
+   2026 si contano le visite del ciclo, non gli accessi: ciclo_regola; con
+   IPC medio alla 3ª il ciclo si ferma e decide il Coordinatore): dopo si torna
    solo a una fase di lavoro nuova, dopo un tempo adeguato. Nel 2025-26
    75 visite ordinarie su 584 sono tornate entro 90 giorni su un cantiere
    già archiviato, mentre restavano indietro i rientri dovuti.
@@ -143,7 +145,7 @@
     if (tipo === 'archiviato') {
       return `<h3 style="color:#b35c00">⚠️ Questo cantiere è archiviato dalla procedura</h3>
         <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
-        <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> La procedura (Rev. 4, § 4.6) archivia il cantiere alla 2ª visita con IPC assente o basso, e dalla 3ª in poi se l'IPC non è alto: dopo si torna solo a una <b>fase di lavoro nuova</b>, e non prima di <b>${esc(j.finestra_gg || '?')} giorni</b>. Dall'ultima visita ne sono passati <b>${esc(j.giorni_passati != null ? j.giorni_passati : '?')}</b>.${visita}</p>`;
+        <p style="font-size:13px;line-height:1.5;margin:0 0 8px"><b>Perché esce l'avviso.</b> La procedura (Rev. 4, § 4.6) archivia il cantiere quando la visita non trova rilievi, o alla 2ª visita del ciclo con IPC basso: dopo si torna solo a una <b>fase di lavoro nuova</b>, e non prima di <b>${esc(j.finestra_gg || '?')} giorni</b>. Dall'ultima visita ne sono passati <b>${esc(j.giorni_passati != null ? j.giorni_passati : '?')}</b>.${visita}</p>`;
     }
     return `<h3 style="color:#b35c00">⚠️ Rientro anticipato</h3>
       <p style="font-size:13px;line-height:1.5;margin:0 0 6px">${ultima}</p>
