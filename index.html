@@ -7392,7 +7392,9 @@ async function _dashRenderGradimento(fE,fT,fTy,fI){
   let data=null,err=null
   try{const r=await sb.rpc('dash_questionari',{p_da:da,p_a:a,p_tecnico:fT||null,p_tipo:fTy?+fTy:null,p_ipc:fI||null});data=r.data;err=r.error}catch(e){err=e}
   /* una lettura fallita non è «nessun questionario» */
-  if(err){el.innerHTML='<span style="color:#c0392b">\u26a0 Non sono riuscito a leggere i questionari di gradimento: riprova.</span>';console.warn('dash_questionari:',err);['ch-grad-utilita','ch-grad-motivi','ch-grad-azione'].forEach(id=>{if(_dashCharts[id]){_dashCharts[id].destroy();delete _dashCharts[id]}});return}
+  /* (04/12/2026, punto B7) il gradimento di un altro tecnico il database lo rifiuta: si dice la regola, non «riprova» */
+  const _gradRiservato=err&&/gradimento di un singolo tecnico/.test(String(err.message||err))
+  if(err){el.innerHTML=_gradRiservato?'<span style="color:#565c66">\ud83d\udd12 Il gradimento di un singolo tecnico lo vedono solo il tecnico stesso, il Coordinatore e la segreteria. Togli il filtro sul tecnico per vedere quello di tutto l\u2019ufficio.</span>':'<span style="color:#c0392b">\u26a0 Non sono riuscito a leggere i questionari di gradimento: riprova.</span>';console.warn('dash_questionari:',err);['ch-grad-utilita','ch-grad-motivi','ch-grad-azione'].forEach(id=>{if(_dashCharts[id]){_dashCharts[id].destroy();delete _dashCharts[id]}});return}
   const g=gradimentoDati(data)
   el.innerHTML=g.testo+(g.pochi?' <span style="color:#888">— sono pochi: i numeri dicono ancora poco.</span>':'')
   const colU=['#E02B20','#ED7D31','#FFC000','#95C22F','#5f8f14']

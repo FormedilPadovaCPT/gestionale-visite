@@ -1,6 +1,9 @@
 // Crediti formativi nel gestionale (17/11/2026): la copia del conteggio deve essere
 // quella generata dalla fonte della segreteria, e il riquadro deve calcolare come lei.
 const test = require('node:test');
+// (04/12/2026) il conteggio usa la data di oggi: le prove la fissano al giorno in cui sono state scritte,
+// altrimenti una scadenza del fixture passata nel calendario le fa fallire (il 04/12 il triennio chiuso il 03/12).
+test.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-20T10:00:00Z') });
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
