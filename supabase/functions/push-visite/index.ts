@@ -34,6 +34,14 @@ import { generaChiaviVapid, inviaNotifica, daB64u } from './webpush.js'
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 type SB = ReturnType<typeof createClient>
+
+/* (05/12/2026, controllo di coerenza C6, rapporto 5 BASSA-1) ogni chiamata al database ha un tempo
+   massimo. L'unico errore 546 visto (riallineamento di un telefono) era la funzione rimasta 107 secondi
+   ad aspettare un database sovraccarico finché il server l'ha interrotta: la risposta era un 546 senza
+   spiegazione. Con il tempo massimo la lettura fallisce, la funzione lo dice e il telefono riprova. */
+const TEMPO_DB_MS = 15000
+const fetchConTempo: typeof fetch = (u, o) =>
+  fetch(u, { ...(o || {}), signal: (o && o.signal) || AbortSignal.timeout(TEMPO_DB_MS) })
 type Chiavi = { jwk: JsonWebKey; pubblica: string }
 type Iscrizione = { id: number; email: string; endpoint: string; p256dh: string; auth: string }
 
@@ -97,10 +105,12 @@ async function chiChiama(sb: SB, req: Request): Promise<{ email: string; tecnico
   if (error || !email) return null
   /* ilike per le maiuscole, ma «_» e «%» in un indirizzo sono caratteri, non jolly */
   const lett = email.replace(/[\\%_]/g, (c) => '\\' + c)
-  const [{ data: tec }, { data: ruolo }] = await Promise.all([
+  const [{ data: tec, error: eTec }, { data: ruolo, error: eRuolo }] = await Promise.all([
     sb.from('tecnici').select('tecnico_id, attivo, elimina').ilike('email', lett).limit(1),
     sb.from('app_ruoli').select('ruolo').ilike('email', lett).eq('stato', 'attivo').limit(1),
   ])
+  /* (05/12/2026) una lettura non riuscita non è «account senza scheda né ruolo» */
+  if (eTec || eRuolo) throw new Error('non sono riuscito a verificare chi chiama: ' + (eTec || eRuolo)!.message)
   const t = (tec || []).find((r) => r.attivo !== false && !r.elimina)
   if (!t && !(ruolo || []).length) return null   // un account senza scheda e senza ruolo non riceve niente
   return { email, tecnico_id: (t?.tecnico_id as string) || null }
@@ -127,13 +137,22 @@ async function iscrivi(sb: SB, chi: { email: string; tecnico_id: string | null }
   // (localStorage), quella riga si toglie: un browser, una riga.
   const diag = diagnostica(d)
   const precedente = typeof d.precedente === 'string' && d.precedente !== endpoint ? d.precedente.slice(0, 1000) : null
-  if (precedente) await sb.from('push_iscrizioni').delete().eq('endpoint', precedente).eq('email', chi.email)
+  /* (05/12/2026) ogni passo legge il suo esito: prima un database lento o sovraccarico finiva in un
+     546 senza spiegazione, o peggio in un conteggio dei telefoni fatto su un elenco vuoto */
+  const nonRiuscito = (cosa: string, e: { message: string }) =>
+    json({ error: `non sono riuscito a ${cosa}: ${e.message}`, riprovabile: true }, 503)
+  if (precedente) {
+    const { error: ePrec } = await sb.from('push_iscrizioni').delete().eq('endpoint', precedente).eq('email', chi.email)
+    if (ePrec) return nonRiuscito("togliere l'iscrizione precedente", ePrec)
+  }
 
-  const { data: mie } = await sb.from('push_iscrizioni').select('id, endpoint').eq('email', chi.email).order('id')
+  const { data: mie, error: eMie } = await sb.from('push_iscrizioni').select('id, endpoint').eq('email', chi.email).order('id')
+  if (eMie) return nonRiuscito('leggere i telefoni iscritti', eMie)
   const gia = (mie || []).some((r) => r.endpoint === endpoint)
   if (!gia && (mie || []).length >= MAX_TELEFONI) {
     // il piu' vecchio lascia il posto: un telefono cambiato non deve impedire quello nuovo
-    await sb.from('push_iscrizioni').delete().eq('id', (mie as any[])[0].id)
+    const { error: eVecchio } = await sb.from('push_iscrizioni').delete().eq('id', (mie as any[])[0].id)
+    if (eVecchio) return nonRiuscito('liberare il posto del telefono più vecchio', eVecchio)
   }
   // lo stesso telefono passato a un altro account: l'iscrizione segue chi e' entrato adesso
   const { error } = await sb.from('push_iscrizioni').upsert(
@@ -163,7 +182,9 @@ function diagnostica(d: Record<string, any>) {
 async function cambio(sb: SB, d: Record<string, any>) {
   const vecchio = typeof d.vecchio_endpoint === 'string' ? d.vecchio_endpoint.slice(0, 1000) : ''
   if (!vecchio) return json({ error: 'manca l\'indirizzo precedente' }, 400)
-  const { data: riga } = await sb.from('push_iscrizioni').select('email, tecnico_id').eq('endpoint', vecchio).maybeSingle()
+  const { data: riga, error: eRiga } = await sb.from('push_iscrizioni').select('email, tecnico_id').eq('endpoint', vecchio).maybeSingle()
+  /* (05/12/2026) una lettura non riuscita non è «indirizzo sconosciuto»: il service worker riproverà */
+  if (eRiga) return json({ error: 'non sono riuscito a leggere l\'iscrizione precedente: ' + eRiga.message, riprovabile: true }, 503)
   if (!riga) return json({ error: 'indirizzo precedente sconosciuto' }, 404)
   const chi = { email: riga.email as string, tecnico_id: (riga.tecnico_id as string) || null }
   return await iscrivi(sb, chi, { ...d, motivo: 'cambio', precedente: vecchio })
@@ -253,7 +274,8 @@ async function inviaCoda(sb: SB, imp: Record<string, string>) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
-  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    { auth: { persistSession: false }, global: { fetch: fetchConTempo } })
   try {
     const imp = await impostazioni(sb)
     if (req.method === 'GET') return json({ chiave: (await chiaviVapid(sb, imp)).pubblica })

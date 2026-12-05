@@ -38,6 +38,7 @@
   let registrazione = null;
   let installaEvento = null;   /* Android/Chrome: l'invito a installare, da mostrare su un nostro pulsante */
   let riallineata = false;
+  let riallineoRitentato = false;   // (05/12/2026) un secondo tentativo, se il primo non riesce
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js?v=3').then((r) => { registrazione = r; }).catch((e) => console.warn('[notifiche] service worker:', e));
@@ -254,7 +255,15 @@
       if (diag.precedente === iscr.endpoint) delete diag.precedente;
       await chiama(Object.assign({ azione: 'iscrivi', iscrizione: iscr.toJSON(), dispositivo }, diag));
       scrivi(CHIAVE_ENDPOINT, iscr.endpoint);
-    } catch (e) { console.warn('[notifiche] riallineamento:', e.message || e); }
+    } catch (e) {
+      console.warn('[notifiche] riallineamento:', e.message || e);
+      /* (05/12/2026, controllo di coerenza C6) un database lento non deve lasciare il telefono
+         intestato alla persona di prima per tutta la sessione: si riprova una volta, fra un minuto */
+      if (!riallineoRitentato) {
+        riallineoRitentato = true;
+        setTimeout(() => { riallineata = false; riallinea(iscr); }, 60000);
+      }
+    }
   }
 
   async function disegna() {
