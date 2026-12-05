@@ -7689,7 +7689,7 @@ function renderDashMapMarkers(fit=true){
 // Restituisce {date, tipo:'ordinaria'|'urgente'|'immediata'|null}
 function calcRientroFormedil(dataVisita, acc, ipc){
   const n=+(acc)||1
-  const i=ipc||'NR'
+  const i=String(ipc||'').trim().toUpperCase()||'NR'  // (05/12/2026) come ciclo_regola e fp_regola_giorni
   let giorni=null, tipo=null
   if(n===1){
     if(i==='ALTO'){giorni=3;tipo='urgente'}
@@ -14553,7 +14553,7 @@ document.addEventListener('input',function(ev){
 <!-- accesso negato al cantiere: il tecnico segnala, la segreteria gestisce -->
 <script src="diniego-accesso.js?v=5"></script>
 <script src="cantieri-critici-coord.js?v=8"></script>
-<script src="controllo-verbale.js?v=4"></script>
+<script src="controllo-verbale.js?v=5"></script>
 <!-- riepilogo mensile dei verbali da sistemare: riusa i controlli qui sopra -->
 <script src="riepilogo-verbali.js?v=8"></script>
 <!-- che cosa ne fa il Coordinatore: segnala al tecnico o fa passare; il tecnico risponde in Oggi (20/10/2026) -->
@@ -14574,7 +14574,7 @@ document.addEventListener('input',function(ev){
 <script src="codice-univoco.js?v=5"></script>
 <script src="lotti-cantiere.js?v=3"></script>
 <script src="elenco-cantieri-tel.js?v=3"></script>
-<script src="esito-incarico.js?v=2"></script>
+<script src="esito-incarico.js?v=3"></script>
 <!-- visite fuori procedura: avviso al tecnico, motivo, decisione del Coordinatore (13/10/2026) -->
 <script src="fuori-procedura.js?v=5"></script>
 <!-- visite del mese: il Coordinatore le aumenta, con motivo e avvisi (16/10/2026) -->

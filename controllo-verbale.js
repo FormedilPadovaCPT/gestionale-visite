@@ -87,9 +87,10 @@
      (e della RPC ricontrolli_pendenti) — chi la cambia lì la cambia qui */
   /* (20/10/2026) la stessa regola letta sulla VISITA DEL CICLO (ciclo_regola nel database, regola() in cicli-visita.js):
      alla 3ª con IPC medio il ciclo si ferma (nessun rientro, decide il Coordinatore), 4ª-5ª solo autorizzate, dopo la 5ª critico */
+  /* (05/12/2026) l'IPC si legge come in ciclo_regola e regola(): maiuscolo, senza spazi */
   function giorniCiclo(n, ipc, autorizzata) {
     n = Math.max(+n || 1, 1);
-    const i = ipc || 'NR';
+    const i = String(ipc || '').trim().toUpperCase() || 'NR';
     if (i === 'ALTO') return 3;
     if (i === 'MEDIO') return n <= 2 ? 22 : (n >= 5 ? null : (autorizzata ? 22 : null));
     if (i === 'BASSO') return n === 1 ? 22 : null;
@@ -97,7 +98,7 @@
   }
   function giorniFormedil(acc, ipc) {
     const n = +acc || 1;
-    const i = ipc || 'NR';
+    const i = String(ipc || '').trim().toUpperCase() || 'NR';
     if (n === 1) return i === 'ALTO' ? 3 : (i === 'MEDIO' || i === 'BASSO') ? 22 : null;
     if (n === 2) return i === 'ALTO' ? 3 : i === 'MEDIO' ? 22 : null;
     return i === 'ALTO' ? 3 : null;
@@ -287,7 +288,7 @@
      registra (visite_controllo_registra) e il database rifiuta una versione più vecchia dell'ultima registrata,
      così una pagina rimasta aperta con le regole di prima non rimette esiti superati. SI ALZA DI UNO ogni volta
      che cambia ciò che segnalano questo file o riepilogo-verbali.js: lo ricorda test/controllo-versione.test.cjs. */
-  const VERSIONE = 2;  /* 2: il riepilogo legge figure e verbali dello stesso giorno dal database (B4) */
+  const VERSIONE = 3;  /* 2: il riepilogo legge figure e verbali dello stesso giorno dal database (B4); 3: IPC letto come il database (C4) */
 
   const api = { analizza, verifica, giorniFormedil, giorniCiclo, ipcDa, VERSIONE };
   radice.ControlloVerbale = api;

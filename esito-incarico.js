@@ -17,6 +17,12 @@
    nella chiusura del mese. Finché la segreteria non chiude, il
    tecnico può ritirare l'esito (incarico_esito_annulla).
 
+   CANTIERE GIÀ FINITO (05/12/2026, controllo di coerenza C4): se
+   l'incarico ha il cantiere, il database apre da solo la proposta di
+   chiusura (cantieri_proposte_chiusura, con la data della
+   constatazione), che il Coordinatore conferma come le altre; il
+   rientro esce da Scadenze. Ritirando l'esito la proposta cade.
+
    FOTO (07/10/2026, chiesto dall'utente: «va gestita su Drive come
    quelle dei verbali»): fino a 3 foto a prova dell'uscita. Vanno su
    Drive con la funzione upload-foto, come quelle dei verbali, nella
@@ -106,7 +112,8 @@
     ov.innerHTML = `<div class="modal-box" style="max-width:520px">
       <h3 style="margin-bottom:8px">🏁 Incarico n. ${esc(id)}: niente da verbalizzare</h3>
       <p style="font-size:13px;color:#444;margin:0 0 12px;line-height:1.5">Sei andato sul posto ma la visita non si poteva fare.
-        L'incarico passa alla segreteria, che lo chiude; l'uscita si paga come una visita. Non nasce nessun verbale.</p>
+        L'incarico passa alla segreteria, che lo chiude; l'uscita si paga come una visita. Non nasce nessun verbale.
+        Se i lavori erano già finiti e l'incarico ha il cantiere, la chiusura del cantiere si propone da sola al Coordinatore.</p>
       <div style="font-weight:600;margin-bottom:6px">Che cosa hai trovato?</div>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:5px;cursor:pointer"><input type="radio" name="esito-tipo" value="cantiere_finito" checked> I lavori erano già finiti</label>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:5px;cursor:pointer"><input type="radio" name="esito-tipo" value="cantiere_non_trovato"> All'indirizzo non c'è nessun cantiere</label>
@@ -132,7 +139,10 @@
       const b = $('esito-ok'); b.disabled = true; b.textContent = 'Registro…';
       const { data: r, error } = await window.sb.rpc('incarico_esito_senza_visita', { p_id: Number(id), p_esito: tipo, p_data: data, p_nota: nota });
       if (error) { b.disabled = false; b.textContent = 'Registra l\'esito'; avviso('Esito non registrato: ' + error.message, 'err'); return; }
-      avviso(`Incarico n. ${id}: esito «${etichetta(r && r.esito)}» registrato. Ora lo chiude la segreteria.`, 'ok', 6000);
+      const prop = r && r.proposta_chiusura;
+      const coda = prop === 'nuova' ? ' La chiusura del cantiere è proposta al Coordinatore, che la conferma.'
+        : prop === 'gia_aperta' ? ' La chiusura del cantiere era già proposta.' : '';
+      avviso(`Incarico n. ${id}: esito «${etichetta(r && r.esito)}» registrato. Ora lo chiude la segreteria.${coda}`, 'ok', 7000);
       if (files && files.length) { b.textContent = 'Carico le foto…'; esitoFoto(id, await caricaFoto(id, files)); }
       chiudi();
       ricarica();
@@ -140,7 +150,7 @@
   }
 
   async function annulla(id) {
-    if (!confirm(`Ritirare l'esito senza visita dell'incarico n. ${id}? Torna fra quelli da evadere.`)) return;
+    if (!confirm(`Ritirare l'esito senza visita dell'incarico n. ${id}? Torna fra quelli da evadere, e la proposta di chiusura del cantiere nata dall'esito, se nessuno l'ha ancora decisa, cade.`)) return;
     const { error } = await window.sb.rpc('incarico_esito_annulla', { p_id: Number(id) });
     if (error) { avviso('Non ritirato: ' + error.message, 'err'); return; }
     avviso(`Incarico n. ${id}: esito ritirato, l'incarico è di nuovo da evadere.`, 'ok');

@@ -41,7 +41,7 @@ const sql = leggi('supabase', 'sql', '2026_12_03_controllo_versione_e_decisioni_
 assert.ok(/p_versione is null or p_versione < v_max/.test(sql), 'il database rifiuta le versioni vecchie e quelle senza numero')
 assert.ok(sql.includes("drop function if exists public.visite_controllo_registra(jsonb, text);"), 'niente doppia funzione')
 const html = leggi('index.html')
-assert.ok(html.includes('<script src="controllo-verbale.js?v=4"></script>'), 'pagina col file nuovo')
+assert.ok(html.includes('<script src="controllo-verbale.js?v=5"></script>'), 'pagina col file nuovo')
 
 // ── 2. decisioni superate ──
 const visita = (agg) => ({ visita_id: 'V1', updated_at: agg })
