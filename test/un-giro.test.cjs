@@ -173,7 +173,7 @@ function provaAgganci({ html, veste, oss, yml }) {
   const iGiro = html.indexOf('<script src="un-giro.js?v='), iMod = html.indexOf('<script type="module">');
   assert.ok(iGiro > 0 && iGiro < iMod, 'un-giro.js si carica prima del modulo principale');
   assert.ok(/ un-giro\.js /.test(yml) && /- 'un-giro\.js'/.test(yml), 'un-giro.js sta fra i file pubblicati e fra quelli che fanno partire la pubblicazione');
-  assert.ok(/const c=await ossControlloBreve\(es\.dal,es\.al\)/.test(oss) && /window\.UnGiro\.fai\('osservatorio_controllo:'\+dal\+':'\+al,leggi,\{fresco:60000\}\)/.test(oss), 'la tessera Osservatorio usa la lettura condivisa');
+  assert.ok(/const c=await _ossRitenta\(\(\)=>ossControlloBreve\(es\.dal,es\.al\)\)/.test(oss) && /window\.UnGiro\.fai\('osservatorio_controllo:'\+dal\+':'\+al,leggi,\{fresco:60000\}\)/.test(oss), 'la tessera Osservatorio usa la lettura condivisa');
   assert.ok(/window\.ossControlloBreve\(es\.dal, es\.al\)/.test(veste) && /scrivaniaUnaVolta\(\)\.catch/.test(veste) && !/[^a-zA-Z]scrivania\(\)\.catch/.test(veste), 'la Scrivania usa la stessa lettura e un giro alla volta');
   assert.ok(/vesteV2\.ricordaConteggio\('senza-cf',_impSenzaCf\.length\)/.test(html) && /vesteV2\.ricordaConteggio\('mail-altri',_impMail\.filter\(r=>!r\.stessa_della_cassa\)\.length\)/.test(html), 'gli elenchi di «Qualità dati» rinnovano il numero della Scrivania');
 }
@@ -185,7 +185,31 @@ async function deveFallire(che, prova) {
   assert.ok(fallito, 'il controllo doveva fallire sulla copia rotta: ' + che);
 }
 
+/* ── 7. (06/12/2026) la tessera Osservatorio ritenta i soli timeout, tre volte ── */
+async function provaRitento(oss) {
+  const pezzo = oss.match(/const _OSS_ATTESE_MS=\[[\d,]+\]\r?\n  async function _ossRitenta\(fn,attese\)\{[\s\S]*?\r?\n  \}\r?\n/);
+  assert.ok(pezzo, 'manca _ossRitenta in osservatorio.js');
+  const ritenta = new Function(pezzo[0] + '\nreturn _ossRitenta;')();
+  const attese = JSON.parse(pezzo[0].match(/_OSS_ATTESE_MS=(\[[\d,]+\])/)[1]);
+  assert.strictEqual(attese.length, 3, 'tre ritenti');
+  assert.ok(attese.reduce((a, b) => a + b, 0) >= 40000, 'i ritenti coprono almeno 40 secondi');
+  const seq = (...esiti) => { let i = 0; const f = async () => { const e = esiti[i++]; if (e instanceof Error) throw e; return e; }; f.n = () => i; return f; };
+  const to = () => new Error('canceling statement due to statement timeout');
+  const f1 = seq(to(), to(), to(), { ferme: 2 });
+  assert.deepStrictEqual(await ritenta(f1, [1, 1, 1]), { ferme: 2 }, 'tre timeout e poi la lettura riuscita');
+  assert.strictEqual(f1.n(), 4);
+  const f2 = seq(to(), to(), to(), to(), { ferme: 2 });
+  let m2 = ''; try { await ritenta(f2, [1, 1, 1]); } catch (e) { m2 = e.message; }
+  assert.ok(/4 tentativi/.test(m2) && f2.n() === 4, 'quattro timeout: errore detto, non di più');
+  const f3 = seq(new Error('permission denied'), { ferme: 2 });
+  let m3 = ''; try { await ritenta(f3, [1, 1, 1]); } catch (e) { m3 = e.message; }
+  assert.ok(m3 === 'permission denied' && f3.n() === 1, 'un errore che non è un timeout non si ritenta');
+}
+
 (async () => {
+  await provaRitento(SORGENTI.oss);
+  await deveFallire('tessera che ritenta anche gli errori veri', () => provaRitento(SORGENTI.oss.replace("if(!/statement timeout/i.test(m))throw e", "if(false)throw e")));
+  await deveFallire('tessera che non ritenta', () => provaRitento(SORGENTI.oss.replace('if(i>=attese.length)throw', 'if(i>=0)throw')));
   await provaGiro(SORGENTI.giro);
   await provaZona(SORGENTI.coord);
   await provaRuoli(SORGENTI.direzione);

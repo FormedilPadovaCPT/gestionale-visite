@@ -352,24 +352,32 @@ assert.ok(js.includes('>Parti da un tuo incarico</div>') && !js.includes('>Perch
 assert.ok(/if\(S\.appReady&&\(event==='INITIAL_SESSION'\|\|event==='TOKEN_REFRESHED'\|\|event==='USER_UPDATED'\|\|event==='SIGNED_IN'\)\)\{S\.user=s\.user;return\}/.test(html),
   'INITIAL_SESSION, ad app già pronta, non deve far ripartire onLogin (la dashboard si caricava due volte)');
 {
-  const pezzo = js.match(/const ATTESA_RITENTO_MS = \d+;[\s\S]*?async function conta\(leggiFn, nome, attesa = ATTESA_RITENTO_MS\) \{[\s\S]*?\n  \}\n/);
+  const pezzo = js.match(/const ATTESE_RITENTO_MS = \[[\d, ]+\];[\s\S]*?async function conta\(leggiFn, nome, attese = ATTESE_RITENTO_MS\) \{[\s\S]*?\n  \}\n/);
   assert.ok(pezzo, 'manca conta con il ritento in veste-v2.js');
+  /* 06/12/2026: tre ritenti, e il più lungo arriva oltre i 20 secondi del picco di Realtime del 06/12 */
+  const attese = JSON.parse(pezzo[0].match(/ATTESE_RITENTO_MS = (\[[\d, ]+\])/)[1]);
+  assert.strictEqual(attese.length, 3, 'tre ritenti per i timeout');
+  assert.ok(attese.reduce((a, b) => a + b, 0) >= 40000, 'i ritenti coprono almeno 40 secondi');
   const conta = new Function(pezzo[0] + '\nreturn conta;')();
   const avvisi = []; const warn = console.warn; console.warn = (m) => avvisi.push(String(m));
   const sequenza = (...esiti) => { let i = 0; const f = async () => { const e = esiti[i++]; if (e instanceof Error) throw e; return e; }; f.chiamate = () => i; return f; };
   const timeout = () => new Error('canceling statement due to statement timeout');
   const casi = [];
   const t1 = sequenza(timeout(), 7);
-  casi.push(conta(t1, 'ritento riuscito', 1).then((r) => { assert.deepStrictEqual(r, { n: 7 }, 'dopo un timeout il secondo tentativo riuscito dà il numero'); assert.strictEqual(t1.chiamate(), 2); }));
+  casi.push(conta(t1, 'ritento riuscito', [1, 1, 1]).then((r) => { assert.deepStrictEqual(r, { n: 7 }, 'dopo un timeout il secondo tentativo riuscito dà il numero'); assert.strictEqual(t1.chiamate(), 2); }));
   const t2 = sequenza(new Error('permission denied'), 7);
-  casi.push(conta(t2, 'altro errore', 1).then((r) => { assert.ok(r.errore && /permission denied/.test(r.errore), 'un errore che non è un timeout resta un errore'); assert.strictEqual(t2.chiamate(), 1, 'e non si ritenta'); }));
-  const t3 = sequenza(timeout(), timeout(), 7);
-  casi.push(conta(t3, 'due timeout', 1).then((r) => { assert.ok(r.errore && /secondo tentativo/.test(r.errore), 'due timeout di fila: «non letto», mai uno zero'); assert.strictEqual(t3.chiamate(), 2, 'un ritento solo'); }));
+  casi.push(conta(t2, 'altro errore', [1, 1, 1]).then((r) => { assert.ok(r.errore && /permission denied/.test(r.errore), 'un errore che non è un timeout resta un errore'); assert.strictEqual(t2.chiamate(), 1, 'e non si ritenta'); }));
+  const t3 = sequenza(timeout(), timeout(), timeout(), 7);
+  casi.push(conta(t3, 'tre timeout poi letto', [1, 1, 1]).then((r) => { assert.deepStrictEqual(r, { n: 7 }, 'il quarto tentativo riuscito dà il numero'); assert.strictEqual(t3.chiamate(), 4); }));
+  const t5 = sequenza(timeout(), timeout(), timeout(), timeout(), 7);
+  casi.push(conta(t5, 'quattro timeout', [1, 1, 1]).then((r) => { assert.ok(r.errore && /4 tentativi/.test(r.errore), 'quattro timeout di fila: «non letto», mai uno zero'); assert.strictEqual(t5.chiamate(), 4, 'tre ritenti, non di più'); }));
+  const t6 = sequenza(timeout(), new Error('permission denied'), 7);
+  casi.push(conta(t6, 'timeout poi altro errore', [1, 1, 1]).then((r) => { assert.ok(r.errore && /permission denied/.test(r.errore), 'un errore vero dopo un timeout si dice subito'); assert.strictEqual(t6.chiamate(), 2); }));
   const t4 = sequenza(0);
-  casi.push(conta(t4, 'zero vero', 1).then((r) => assert.deepStrictEqual(r, { n: 0 }, 'uno zero letto resta zero')));
+  casi.push(conta(t4, 'zero vero', [1, 1, 1]).then((r) => assert.deepStrictEqual(r, { n: 0 }, 'uno zero letto resta zero')));
   Promise.all(casi).then(() => {
     console.warn = warn;
-    assert.ok(avvisi.some((a) => a.includes('«altro errore»')) && avvisi.some((a) => a.includes('«due timeout»')) && !avvisi.some((a) => a.includes('«ritento riuscito»')), 'nella console solo i conteggi rimasti non letti, col loro nome');
+    assert.ok(avvisi.some((a) => a.includes('«altro errore»')) && avvisi.some((a) => a.includes('«quattro timeout»')) && !avvisi.some((a) => a.includes('«tre timeout poi letto»')) && !avvisi.some((a) => a.includes('«ritento riuscito»')), 'nella console solo i conteggi rimasti non letti, col loro nome');
     console.log('veste-v2 (accesso e ritento): ok');
   }).catch((e) => { console.warn = warn; console.error(e); process.exit(1); });
 }

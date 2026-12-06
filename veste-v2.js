@@ -497,16 +497,22 @@ body.v2 .v2-scuro::placeholder{color:#888!important}
      funzioni da sole rispondono in meno di un secondo (misurate quel giorno: 0,2-0,7 s contro un limite di 8): il
      timeout arriva quando cadono dentro la raffica di letture dell'apertura. Qualunque altro errore resta un errore
      subito, e anche il secondo tentativo, se fallisce, si dice — mai uno zero al posto di «non letto». */
-  const ATTESA_RITENTO_MS = 4000;
+  /* 06/12/2026: i ritenti sono TRE, dopo 4, 15 e 30 secondi (circa 50 in tutto). Alle 09:05 del 06/12 il servizio
+     Realtime di Supabase ha ricreato il suo slot di replica e la prima lettura delle modifiche è durata 14 s: per una
+     ventina di secondi il database ha fermato tutti (tre «statement timeout» fra le 09:05:34 e le 09:05:50, dai log).
+     Il ritento dopo 4 s cadeva ancora dentro il picco. osservatorio_controllo da sola risponde in 0,05-0,12 s. */
+  const ATTESE_RITENTO_MS = [4000, 15000, 30000];
   const eTimeout = (msg) => /statement timeout/i.test(msg || '');
-  async function conta(leggiFn, nome, attesa = ATTESA_RITENTO_MS) {
+  async function conta(leggiFn, nome, attese = ATTESE_RITENTO_MS) {
     const leggi = async () => { const n = await leggiFn(); return { n: Number(n) || 0 }; };
     const avvisa = (msg) => { console.warn('veste v2, conteggio «' + (nome || '?') + '» non letto: ' + msg); return { errore: msg }; };
-    try { return await leggi(); } catch (e) {
-      const msg = (e && e.message) || String(e);
-      if (!eTimeout(msg)) return avvisa(msg);
-      await new Promise((ok) => setTimeout(ok, attesa));
-      try { return await leggi(); } catch (e2) { return avvisa(((e2 && e2.message) || String(e2)) + ' (anche al secondo tentativo)'); }
+    for (let i = 0; ; i++) {
+      try { return await leggi(); } catch (e) {
+        const msg = (e && e.message) || String(e);
+        if (!eTimeout(msg)) return avvisa(msg + (i ? ' (al tentativo ' + (i + 1) + ')' : ''));
+        if (i >= attese.length) return avvisa(msg + ' (anche dopo ' + (i + 1) + ' tentativi in ' + Math.round(attese.reduce((a, b) => a + b, 0) / 1000) + ' secondi)');
+        await new Promise((ok) => setTimeout(ok, attese[i]));
+      }
     }
   }
   const quadro = (c) => c.errore ? '<div class="v2-num v2-err" title="' + esc(c.errore) + '">non letto</div>' : '<div class="v2-num' + (c.n ? '' : ' v2-zero') + '">' + c.n + '</div>';

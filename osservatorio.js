@@ -728,6 +728,22 @@ export function creaOsservatorio({ sb, S, ADMIN_EMAIL, $, vGet, vSet, toast }) {
     return window.UnGiro?window.UnGiro.fai('osservatorio_controllo:'+dal+':'+al,leggi,{fresco:60000}):leggi()
   }
   window.ossControlloBreve=ossControlloBreve
+  /* (06/12/2026) la tessera ritenta un controllo interrotto per «statement timeout» dopo 4, 15 e 30 secondi, come i
+     conteggi della Scrivania (conta, veste-v2.js). Il 06/12 alle 09:05 il database si è fermato per una ventina di
+     secondi mentre Realtime ricreava il suo slot di replica: la tessera, che non ritentava, ha scritto «non sono
+     riuscito a leggere». Qualunque altro errore resta un errore subito. */
+  const _OSS_ATTESE_MS=[4000,15000,30000]
+  async function _ossRitenta(fn,attese){
+    attese=attese||_OSS_ATTESE_MS
+    for(let i=0;;i++){
+      try{return await fn()}catch(e){
+        const m=(e&&e.message)||String(e)
+        if(!/statement timeout/i.test(m))throw e
+        if(i>=attese.length)throw new Error(m+' (anche dopo '+(i+1)+' tentativi in '+Math.round(attese.reduce((a,b)=>a+b,0)/1000)+' secondi)')
+        await new Promise(ok=>setTimeout(ok,attese[i]))
+      }
+    }
+  }
   async function admOssTessera(){
     const box=$('oss-tessera');if(!box)return
     if(!S.user||S.user.email!==ADMIN_EMAIL){box.innerHTML='';return}
@@ -736,7 +752,7 @@ export function creaOsservatorio({ sb, S, ADMIN_EMAIL, $, vGet, vSet, toast }) {
     const righe=[]
     for(const es of ossEsercizi()){
       try{
-        const c=await ossControlloBreve(es.dal,es.al)
+        const c=await _ossRitenta(()=>ossControlloBreve(es.dal,es.al))
         let r=`<b>Esercizio ${es.nome}</b>: ${c.definitive} visite definitive`
         if(c.definitive){
           r+=` · <b style="color:#95C22F">${c.pronte} pronte</b>`
