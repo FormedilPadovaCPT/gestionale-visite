@@ -130,7 +130,9 @@ const g = html.slice(html.indexOf('function _formImpronta(){'), html.indexOf("wi
 assert.ok(g.includes('function formDaNonPerdere(){') && g.includes('if(formSporco()){e.preventDefault()'), 'manca la guardia sul verbale non salvato');
 assert.ok(!/sb\.|localStorage|sessionStorage/.test(g), 'la guardia non salva niente da nessuna parte: non è un salvataggio automatico');
 assert.strictEqual((html.match(/if\(formDaNonPerdere\(\)\)/g) || []).length, 6, 'i sei punti che aprono una maschera nuova chiedono prima di buttare quella non salvata');
-assert.strictEqual((html.match(/S\._formBase=null/g) || []).length, 2, 'la maschera torna «pulita» all’apertura e dopo un salvataggio riuscito');
+// (07/12/2026) terzo caso: verbale nuovo abbandonato per continuare la bozza già aperta sullo stesso cantiere
+assert.strictEqual((html.match(/S\._formBase=null/g) || []).length, 3, 'la maschera torna «pulita» all’apertura, dopo un salvataggio riuscito e quando si passa alla bozza già aperta');
+assert.ok(/S\._formBase=null\r?\n\s*await riapriBozza\(bz\[0\]\.visita_id\)/.test(html), 'la maschera nuova si abbandona solo per aprire la bozza');
 
 // una maschera nuova nasce vuota davvero: niente elenco di campi scritto a mano (restavano titolo di RL/CSP/CSE, importo, tipo del committente)
 const az = html.slice(html.indexOf('function _formAzzera(){'), html.indexOf('async function initForm(snap=null){'));

@@ -706,7 +706,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
             </div>
             <div class="field" style="flex:0 0 200px">
               <label>Ora inizio *</label>
-              <div style="display:flex;gap:4px;align-items:center"><input type="time" id="f-da"><button type="button" class="btn-outline btn-sm" id="btn-ora-inizio" onclick="oraAdesso('f-da')">Adesso</button></div>
+              <input type="time" id="f-da">
             </div>
             <div class="field" style="flex:1 1 240px;max-width:380px">
               <label>Tipologia di accesso *</label>
@@ -1092,7 +1092,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
           <div id="rp-zone"></div>
           <div class="field" style="max-width:460px;margin:14px 0 6px">
             <label>Ora di fine della visita *</label>
-            <div style="display:flex;gap:6px;align-items:center"><input type="time" id="f-a" style="max-width:140px"><button type="button" class="btn-outline btn-sm" id="btn-ora-fine" onclick="oraAdesso('f-a')">Adesso</button></div>
+            <input type="time" id="f-a" style="max-width:140px">
             <p style="font-size:11px;color:#888;margin-top:3px">Se la lasci vuota e chiudi il verbale nel giorno della visita, ci metto l'ora in cui lo chiudi.</p>
           </div>
           <div class="save-actions">
@@ -3785,9 +3785,10 @@ async function initForm(snap=null){
 
   vSet('f-data',today())
   // (03/10/2026) il tipo di accesso non nasce già compilato: un campo precompilato non è una scelta.
-  // (04/10/2026, deciso dall'utente) l'ora di inizio invece SÌ, come prima: si scrive da sola all'apertura
-  // del verbale nuovo e il tecnico la corregge se la visita è cominciata a un'altra ora.
-  oraAdesso('f-da')
+  // (07/12/2026, deciso dall'utente dopo la telefonata con un tecnico) nemmeno l'ora di inizio: il verbale
+  // si scrive quasi sempre dopo la visita, e l'ora dell'apertura finiva nel verbale al posto di quella vera
+  // (CPT/26_27/0139: visita del 03/12 alle 11, verbale col 04/12 alle 16:47). L'ora la scrive il tecnico.
+  vSet('f-da','')
   vSet('f-a','')
   vSet('f-tipo','')
   // Pre-seleziona il tecnico loggato
@@ -4317,6 +4318,17 @@ async function autoAccCant(cantId){
       if(gia&&gia.stato==='definitivo'&&gia.acc_cant){
         const el0=$('f-acc-cant')
         if(el0)el0.title='Numero di accesso dichiarato nel verbale: resta '+gia.acc_cant+' anche cambiando cantiere.'
+        return
+      }
+    }
+    /* (07/12/2026) Verbale NUOVO su un cantiere dove questo tecnico ha già una bozza: quasi sempre è la stessa
+       visita, e la bozza va continuata (CPT/26_27/0137 e 0139). Si chiede; se è davvero un'altra visita si va avanti. */
+    if(!curId&&S.tecnico?.tecnico_id){
+      const{data:bz,error:eBz}=await sb.from('visite').select('visita_id,nr_verbale,data_visita').eq('cantiere_id',cantId).eq('elimina',0).eq('stato','bozza').eq('tecnico_id',S.tecnico.tecnico_id).order('data_visita',{ascending:false}).limit(1)
+      if(eBz)toast('Non sono riuscito a controllare se su questo cantiere hai già una bozza ('+eBz.message+'): se ce l\'hai, continua quella invece di rifare il verbale.','warn',8000)
+      else if(bz&&bz.length&&confirm('HAI GIÀ UNA BOZZA SU QUESTO CANTIERE\n\nVerbale '+(bz[0].nr_verbale||'')+(bz[0].data_visita?' della visita del '+fmtDate(bz[0].data_visita):'')+', ancora in bozza.\nUna bozza si continua, non si rifà: puoi correggerla quante volte vuoi prima del «Definitivo».\n\nOK = apro la bozza (questa maschera nuova si chiude senza salvare)\nAnnulla = è davvero un\'altra visita, vado avanti col verbale nuovo')){
+        S._formBase=null
+        await riapriBozza(bz[0].visita_id)
         return
       }
     }
@@ -5341,27 +5353,10 @@ function setupAC(inId,listId,fetchFn,onSel){
 }
 
 // ── SAVE ──
-/* (02/10/2026) ORA DI FINE ALLA CHIUSURA. Deciso dall'utente: se il tecnico non indica
-   l'ora di fine, ci va quella in cui il verbale viene chiuso come definitivo.
-   Funzione pura: restituisce l'ora da scrivere («HH:MM»), oppure null se non va toccato niente.
-   Non si scrive quando:
-     · il verbale non sta diventando definitivo, o lo era già (risalvare un vecchio verbale
-       non deve inventargli un'ora);
-     · il tecnico l'ha già indicata;
-     · il verbale si chiude in un giorno diverso da quello della visita: l'ora di adesso non
-       sarebbe quella della visita (motivo 'altro-giorno': lo si dice al tecnico);
-     · l'ora di adesso è prima dell'ora di inizio (motivo 'prima-dell-inizio').
-   d = {stato, giaDefinitivo, oraA, oraDa, dataVisita, oggi, adesso} */
-function oraFineAllaChiusura(d){
-  d=d||{}
-  if(d.stato!=='definitivo'||d.giaDefinitivo) return{ora:null,motivo:'non-serve'}
-  if(String(d.oraA||'').trim()) return{ora:null,motivo:'gia-indicata'}
-  if(!d.dataVisita||!d.oggi||String(d.dataVisita).slice(0,10)!==String(d.oggi)) return{ora:null,motivo:'altro-giorno'}
-  const ora=String(d.adesso||'').slice(0,5)
-  if(!/^\d{2}:\d{2}$/.test(ora)) return{ora:null,motivo:'non-serve'}
-  if(d.oraDa&&ora<String(d.oraDa).slice(0,5)) return{ora:null,motivo:'prima-dell-inizio'}
-  return{ora,motivo:'messa'}
-}
+/* (07/12/2026, deciso dall'utente) L'ORA DI FINE NON SI METTE PIÙ DA SOLA alla chiusura. Dal 02/10/2026, se il
+   tecnico la lasciava vuota, ci andava l'ora in cui chiudeva il verbale: ma il verbale si chiude quasi sempre
+   dopo, a casa o in ufficio, e l'ora finiva sbagliata (CPT/26_27/0140: visita del mattino, fine alle 17:09).
+   Senza ora di fine il verbale non si chiude (verbale_mancanze) e il tecnico la scrive. */
 
 /* (02/10/2026) LA STESSA IMPRESA DUE VOLTE. Funzione pura: dato l'elenco delle imprese del
    verbale restituisce la prima ripetizione {prima, riga, nome} oppure null. Con `id` e
@@ -5400,7 +5395,7 @@ function mancaAllaChiusura(d){
   if(_dop) out.push({cosa:'impresa-doppia',tab:2,campo:'im-search-'+_dop.riga,testo:'L\'impresa «'+_dop.nome+'» compare due volte nel verbale (righe '+(_dop.prima+1)+' e '+(_dop.riga+1)+'). Tienila una volta sola: togli la riga in più con la ✕, nel passo Imprese.'})
   if(d.giaDefinitivo) return out
   if(!String(d.oraA||'').trim())
-    out.push({cosa:'ora-fine',tab:15,campo:'f-a',testo:'Manca l\'ora di fine: è obbligatoria per chiudere il verbale. Non posso metterla io, perché il verbale si chiude in un giorno diverso da quello della visita oppure l\'ora di adesso è prima dell\'ora di inizio: scrivila nell\'ultimo passo, sopra i pulsanti.'})
+    out.push({cosa:'ora-fine',tab:15,campo:'f-a',testo:'Manca l\'ora di fine: è obbligatoria per chiudere il verbale. Scrivila nell\'ultimo passo, sopra i pulsanti: è l\'ora in cui è finita la visita, non quella in cui chiudi il verbale.'})
   const _imp=+d.importo||0
   if(!(_imp>=1&&_imp<=10))
     out.push({cosa:'importo',tab:1,campo:'f-importo',testo:_imp===11
@@ -5432,11 +5427,8 @@ function committenteDiverso(scheda,verbale){
 /* (03/10/2026) COORDINAMENTO: scelta esplicita. true / false, oppure null se non è stato scelto. */
 function coordVal(){const v=vGet('f-coord');return v==='1'?true:v==='0'?false:null}
 
-/* (03/10/2026) «ADESSO»: scrive nel campo l'ora di Roma di questo momento. */
-function oraAdesso(id){
-  vSet(id,new Date().toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false}))
-}
-window.oraAdesso=oraAdesso
+/* (07/12/2026) Il pulsante «Adesso» accanto alle ore della visita non c'è più: scriveva l'ora in cui si
+   compilava il verbale, quasi mai quella della visita. Inizio e fine li scrive il tecnico. */
 
 /* (03/10/2026) CHE COSA MANCA ALLA SCHEDA DEL CANTIERE. Funzione pura: gli stessi obblighi che il
    database applica alla chiusura del verbale (verbale_mancanze), detti prima, mentre si compila.
@@ -5599,13 +5591,7 @@ async function _saveVisitaCorpo(stato){
       const{data:_vOra,error:_eOra}=await sb.from('visite').select('stato').eq('visita_id',_vidOra).maybeSingle()
       _giaDef=!!_eOra||!!(_vOra&&_vOra.stato==='definitivo')   // lettura fallita: non si inventa un'ora e non si blocca
     }
-    // ora di fine non indicata: ci va l'ora di adesso, se il verbale si chiude nel giorno della visita
-    if(!String(vGet('f-a')||'').trim()){
-      const _of=oraFineAllaChiusura({stato,giaDefinitivo:_giaDef,oraA:vGet('f-a'),oraDa:vGet('f-da'),dataVisita:data_v,
-        oggi:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Rome'}),
-        adesso:new Date().toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false})})
-      if(_of.ora){vSet('f-a',_of.ora);toast('Ora di fine non indicata: ho messo '+_of.ora+', l\'ora di chiusura del verbale. Se la visita è finita a un\'altra ora, correggila e risalva.','ok',7000)}
-    }
+    // (07/12/2026) l'ora di fine non si mette più da sola: la scrive il tecnico
     // (03/10/2026) quali imprese hanno un'e-mail in anagrafica: almeno una deve ricevere il verbale
     let _mailAnag=null
     if(!_giaDef){
@@ -12576,8 +12562,22 @@ async function rebuildSnapFromDB(vid,opt){
   return snap
 }
 
+/* (07/12/2026) UNA BOZZA SI CONTINUA, NON SI RIFÀ. Se il verbale da cui si vuole partire è ancora in bozza,
+   la visita di ritorno non si crea: si riapre la bozza. Restituisce true se ha riaperto (o se la lettura è
+   fallita: in quel caso non si crea niente). */
+async function bozzaSiContinua(vid,nrVerb){
+  const{data:v,error}=await sb.from('visite').select('stato').eq('visita_id',vid).maybeSingle()
+  if(error){toast('Non sono riuscito a leggere il verbale ('+error.message+'): non preparo la visita di ritorno. Riprova tra poco.','err',8000);return true}
+  if(!v||(v.stato||'bozza')!=='bozza')return false
+  hide('modal-qd')
+  toast('Il verbale '+(nrVerb||'')+' è ancora in bozza: la visita di ritorno si fa da un verbale definitivo. Ti riapro la bozza, completala e chiudila con «Definitivo».','warn',9000)
+  await riapriBozza(vid)
+  return true
+}
+
 // Mostra nel modal-qd la scelta su come precompilare la nuova visita
-function chiediNuovaVisitaRitorno(vid, nrVerb){
+async function chiediNuovaVisitaRitorno(vid, nrVerb){
+  if(await bozzaSiContinua(vid,nrVerb))return
   $('qd-title').textContent='➕ Nuova visita di ritorno'
   $('qd-badges').innerHTML=''
   $('qd-body').innerHTML=`
@@ -12600,6 +12600,7 @@ function chiediNuovaVisitaRitorno(vid, nrVerb){
 // mode='cantiere' -> solo i dati del cantiere
 async function nuovaVisitaDaVerbale(vid, mode){
   if(formDaNonPerdere())return
+  if(await bozzaSiContinua(vid))return   // (07/12/2026) da una bozza non nasce un verbale nuovo
   hide('modal-qd')
   toast('Preparazione nuova visita…')
   try{
@@ -12787,13 +12788,21 @@ async function showVisitaDetail(vid){
       if(_int.length)html+=qdSec('🔒 Solo per l\'ufficio (non nel report)')+`<div class="qd-note" style="border-color:#f39c12;background:#fffef5">${_int.join('')}</div>`
     }
     $('qd-body').innerHTML=html
-    const acts=[
+    /* (07/12/2026) Una BOZZA si continua, non si rifà. Il primo pulsante della scheda era «Nuova visita di
+       ritorno» anche sulle bozze, e «Riapri» stava in fondo: un tecnico, per aggiungere il collega in
+       affiancamento, ha rifatto il verbale da capo (CPT/26_27/0137 rimasto in bozza, 0139 partito con la data
+       e l'ora del giorno dopo; lo stesso con 0134 e 0140). Sulla bozza il primo pulsante è «Continua la bozza»
+       e la visita di ritorno non c'è: si fa dal verbale definitivo. */
+    const acts=isBozza?[
+      `<button class="btn-primary btn-sm" onclick="riapriBozza('${vid}');hide('modal-qd')" data-aiuto="Riapre questa bozza com'è: la completi o la correggi, anche più volte, e la chiudi con «Definitivo». Numero, data e ora restano quelli della bozza.">✏️ Continua la bozza</button>`,
+      `<button class="btn-outline btn-sm" onclick="genPDF('${vid}');hide('modal-qd')">📄 PDF</button>`,
+      `<button class="btn-outline btn-sm" onclick="inviEmailVerbaleFromList('${vid}');hide('modal-qd')">📧 Email</button>`,
+    ]:[
       `<button class="btn-primary btn-sm" onclick="chiediNuovaVisitaRitorno('${vid}','${(v.nr_verbale||'').replace(/'/g,'')}')">➕ Nuova visita di ritorno</button>`,
       `<button class="btn-primary btn-sm" onclick="genPDF('${vid}');hide('modal-qd')">📄 PDF</button>`,
       `<button class="btn-outline btn-sm" onclick="inviEmailVerbaleFromList('${vid}');hide('modal-qd')">📧 Email</button>`,
     ]
-    if(isBozza) acts.push(`<button class="btn-warn btn-sm" onclick="riapriBozza('${vid}');hide('modal-qd')">✏️ Riapri</button>`)
-    else if(window.__isCoord){
+    if(!isBozza&&window.__isCoord){
       acts.push(`<button class="btn-warn btn-sm" onclick="riapriAlTecnico('${vid}','${(v.nr_verbale||'').replace(/'/g,'')}')" title="Il verbale torna in bozza al tecnico, che lo corregge e lo richiude: il motivo resta scritto">🔓 Riapri al tecnico</button>`)
       acts.push(`<button class="btn-warn btn-sm" onclick="modificaVisitaCoord('${vid}');hide('modal-qd')">✏️ Modifica</button>`)
     }

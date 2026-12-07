@@ -100,8 +100,8 @@ assert.strictEqual(coordVal(() => '0')(), false);
 assert.strictEqual(coordVal(() => '')(), null, 'non scelto è null, non «no»');
 assert.ok(!/cGet\('f-coord'\)|cSet\('f-coord'/.test(html));
 const init = prendi(/async function initForm\(snap=null\)\{[\s\S]*?\r?\n\}/, 'initForm');
-// (04/10/2026, deciso dall'utente) l'ora di inizio torna compilata all'apertura del verbale nuovo; tipo e coordinamento restano da scegliere
-assert.ok(/oraAdesso\('f-da'\)/.test(init) && /vSet\('f-tipo',''\)/.test(init) && /vSet\('f-coord',''\)/.test(init), 'una visita nuova ha l’ora di inizio d’apertura, ma tipo e coordinamento non già scritti');
+// (07/12/2026, deciso dall'utente) il verbale nuovo nasce SENZA ora di inizio: la scrive il tecnico (prima, dal 04/10, c'era l'ora d'apertura)
+assert.ok(/vSet\('f-da',''\)/.test(init) && !/oraAdesso/.test(init) && /vSet\('f-tipo',''\)/.test(init) && /vSet\('f-coord',''\)/.test(init), 'una visita nuova non ha ora di inizio, tipo e coordinamento già scritti');
 assert.ok(html.includes("if(snap.ora_visita||snap.visita_id)vSet('f-da',snap.ora_visita||'')"), 'una bozza riaperta tiene la sua ora (o resta vuota), mai l’ora della riapertura');
 assert.ok(!/toTimeString\(\)/.test(init), 'l’ora di inizio non è più l’ora di apertura della maschera');
 assert.ok(!/<input type="radio" name="mc-tipo"[^>]*checked/.test(html) && !/<input type="radio" name="comm-tipo"[^>]*checked/.test(html), 'pubblico/privato non nasce già scelto');
@@ -115,7 +115,7 @@ assert.ok(tab0 > 0 && tab1 > tab0 && tab15 > tab1);
 assert.strictEqual(html.split('id="f-a"').length, 2, 'un solo campo ora di fine');
 assert.ok(iFine > tab15 && iFine < iFinal, 'l’ora di fine sta nell’ultimo passo, sopra il pulsante che chiude');
 assert.ok(iInizio > tab0 && iInizio < tab1, 'l’ora di inizio resta nel primo passo');
-assert.ok(/window\.oraAdesso=oraAdesso/.test(html) && /onclick="oraAdesso\('f-a'\)"/.test(html) && /onclick="oraAdesso\('f-da'\)"/.test(html));
+assert.ok(!/oraAdesso/.test(html), '(07/12/2026) niente pulsanti «Adesso»: le ore le scrive il tecnico');
 
 /* ── esportazione ── */
 assert.ok(!/_xel\('visitaImpresaEmailRefVis'/.test(oss), 'la mail del committente non va esportata come mail del referente dell’impresa');

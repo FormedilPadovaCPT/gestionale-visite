@@ -1,46 +1,19 @@
 // node test/ora-fine-alla-chiusura.test.cjs
-// Se il tecnico non indica l'ora di fine, ci va quella in cui il verbale viene chiuso come
-// definitivo (02/10/2026, deciso dall'utente).
-// Quello che questi controlli tengono fermo:
-//   · un'ora indicata dal tecnico non si tocca mai;
-//   · una bozza non riceve nessuna ora;
-//   · risalvare un verbale già definitivo non gli inventa un'ora;
-//   · chiudendo in un giorno diverso dalla visita l'ora NON si mette (non sarebbe quella della visita).
+// Ora di fine OBBLIGATORIA alla chiusura, e scritta dal tecnico: dal 07/12/2026 (deciso dall'utente) non si
+// mette più da sola l'ora in cui si chiude il verbale (dal 02/10 al 07/12 ci andava, se il campo era vuoto).
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const m = html.match(/function oraFineAllaChiusura\(d\)\{[\s\S]*?\r?\n\}/);
-assert.ok(m, 'oraFineAllaChiusura non trovata in index.html');
-const oraFine = Function(m[0] + '; return oraFineAllaChiusura')();
-
-const base = { stato: 'definitivo', giaDefinitivo: false, importo: '1', oraA: '', oraDa: '09:30', dataVisita: '2026-10-02', oggi: '2026-10-02', adesso: '11:47' };
-
-assert.deepStrictEqual(oraFine(base), { ora: '11:47', motivo: 'messa' });
-assert.deepStrictEqual(oraFine({ ...base, oraDa: '' }), { ora: '11:47', motivo: 'messa' }, 'senza ora di inizio si mette lo stesso');
-assert.deepStrictEqual(oraFine({ ...base, oraDa: '09:30:00', adesso: '11:47:59' }), { ora: '11:47', motivo: 'messa' }, 'i secondi non contano');
-// il tecnico l'ha indicata: non si tocca
-assert.strictEqual(oraFine({ ...base, oraA: '10:15' }).ora, null);
-assert.strictEqual(oraFine({ ...base, oraA: '10:15' }).motivo, 'gia-indicata');
-// bozza
-assert.strictEqual(oraFine({ ...base, stato: 'bozza' }).ora, null);
-// già definitivo: risalvare un vecchio verbale non gli inventa un'ora
-assert.strictEqual(oraFine({ ...base, giaDefinitivo: true }).ora, null);
-// chiuso il giorno dopo
-assert.deepStrictEqual(oraFine({ ...base, oggi: '2026-10-03' }), { ora: null, motivo: 'altro-giorno' });
-assert.deepStrictEqual(oraFine({ ...base, dataVisita: '' }), { ora: null, motivo: 'altro-giorno' });
-// ora di adesso prima dell'inizio dichiarato
-assert.deepStrictEqual(oraFine({ ...base, adesso: '08:10' }), { ora: null, motivo: 'prima-dell-inizio' });
-// un'ora illeggibile non si scrive
-assert.strictEqual(oraFine({ ...base, adesso: '' }).ora, null);
-assert.strictEqual(oraFine(null).ora, null);
-
-/* nel salvataggio: prima del controllo di coerenza, e senza inventare se la lettura fallisce */
+/* (07/12/2026, deciso dall'utente) l'ora di fine NON si mette più da sola alla chiusura: il verbale si chiude
+   quasi sempre dopo la visita e l'ora di chiusura finiva nel verbale (CPT/26_27/0140, fine alle 17:09). */
+assert.ok(!/function oraFineAllaChiusura/.test(html) && !/oraFineAllaChiusura\(/.test(html), 'l’ora di fine non si scrive più da sola');
+assert.ok(!/oraAdesso|>Adesso<\/button>/.test(html), 'niente più pulsanti «Adesso» accanto alle ore della visita');
 const save = html.match(/async function saveVisita\(stato\)\{[\s\S]*?controllo di coerenza prima del definitivo/);
-assert.ok(save && /oraFineAllaChiusura\(\{stato,giaDefinitivo:_giaDef/.test(save[0]), 'il salvataggio deve usare oraFineAllaChiusura prima del controllo');
-assert.ok(/_giaDef=!!_eOra\|\|/.test(save[0]), 'se la lettura della visita fallisce non si mette nessuna ora');
-assert.ok(/if\(_of\.ora\)\{vSet\('f-a',_of\.ora\)/.test(save[0]), 'l’ora va scritta nel campo, così entra nel verbale e nella copia del modulo');
+assert.ok(save, 'saveVisita non trovata');
+assert.ok(!/vSet\('f-a',/.test(save[0]), 'il salvataggio non scrive l’ora di fine');
+assert.ok(/_giaDef=!!_eOra\|\|/.test(save[0]), 'se la lettura della visita fallisce il verbale non viene fermato per i dati vecchi');
 
 /* ── ora di fine e ruolo dell'impresa OBBLIGATORI alla chiusura (02/10/2026, deciso dall'utente) ── */
 const m2 = html.match(/function mancaAllaChiusura\(d\)\{[\s\S]*?\r?\n\}/);
@@ -109,9 +82,8 @@ assert.deepStrictEqual(manca({ ...ok, imprese: [{ impresa_id: 'abc', impresa_nom
 // un verbale che era già definitivo non viene fermato (i vecchi importati possono non avere questi dati)
 assert.deepStrictEqual(manca({ giaDefinitivo: true, oraA: '', imprese: IMP }), []);
 
-/* nel salvataggio: dopo il tentativo di mettere l'ora, e fermandosi */
+/* nel salvataggio: fermandosi */
 assert.ok(/mancaAllaChiusura\(\{giaDefinitivo:_giaDef,oraA:vGet\('f-a'\),importo:vGet\('f-importo'\),lavorazioni:\(S\.lavorazioni\|\|\[\]\)\.length,imprese:S\.imprese,mailAnagrafica:_mailAnag\}\)[\s\S]{0,700}return/.test(save[0]), 'se manca qualcosa il salvataggio si ferma');
-assert.ok(save[0].indexOf('oraFineAllaChiusura({') < save[0].indexOf('mancaAllaChiusura({'), 'prima si prova a mettere l’ora, poi si controlla');
 assert.ok(/<label>Ora di fine della visita \*<\/label>/.test(html) && /<label>Tipologia \(ruolo in cantiere\) \*<\/label>/.test(html) && /<label>Lavorazioni in corso \* /.test(html) && /<label>Importo lavori \*<\/label>/.test(html), 'i campi obbligatori portano l’asterisco');
 
 /* checklist, lavorazioni e imprese si riscrivono con delete + insert: l'esito va letto,
@@ -123,4 +95,4 @@ for (const tab of ['visite_checklist', 'visite_lavorazioni', 'visite_imprese_pre
   assert.strictEqual(nudi.filter((x) => !/_scritto\($/.test(x.slice(0, x.indexOf('await')))).length, 0, tab + ': una scrittura non legge l’esito');
 }
 
-console.log('ok — ora di fine alla chiusura');
+console.log('ok — ora di fine alla chiusura, scritta dal tecnico');
