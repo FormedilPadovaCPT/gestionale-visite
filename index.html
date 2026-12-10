@@ -2868,6 +2868,8 @@ async function onLogin(user){
     // prima il link non faceva niente — nessuna route lo intercettava)
     const _hc=(location.hash||'').match(/^#critico-(\d+)$/)
     if(_hc&&(S.direttore||S.presidenza)){navTo('direzione');if(window.direzione&&window.direzione.apriCritico)window.direzione.apriCritico(Number(_hc[1])).catch(e=>console.warn('apriCritico da link:',e))}
+    // (10/12/2026) i consiglieri della Commissione Sicurezza: il caso passato alla Commissione si apre sopra la Mappa, col parere
+    else if(_hc&&S.carica==='consigliere'){navTo('dashboard');if(window.direzione&&window.direzione.apriCritico)window.direzione.apriCritico(Number(_hc[1])).catch(e=>console.warn('apriCritico da link:',e))}
     else navTo('dashboard')
     S.appReady=true
     return
@@ -14599,7 +14601,7 @@ document.addEventListener('input',function(ev){
 <script src="appunti-cantiere.js?v=3"></script>
 <!-- Direzione e Consiglio: pagina del Direttore, registro delle questioni, obiettivo CEIV (25/09/2026) -->
 <script src="firme.js?v=7"></script>
-<script src="direzione.js?v=18"></script>
+<script src="direzione.js?v=19"></script>
 <!-- post per i social: visto del Coordinatore e approvazione del Direttore (06/11/2026) -->
 <script src="comunicazione-post.js?v=4"></script>
 <script src="formazione.js?v=6"></script>

@@ -125,13 +125,13 @@ async function provaRuoli(src) {
   const window = { S: { user: { email: 'cptpd@did.formedilpadova.it' } }, sb: { rpc: async (f) => { chiamate.push(f); await pausa(5); return { data: f === 'is_segreteria', error: null }; } } };
   const ruoli = new Function('window', 'let _ruoli = null;\n' + m[0] + '\nreturn ruoli;')(window);
   const [a, b] = await Promise.all([ruoli(), ruoli()]);
-  assert.strictEqual(chiamate.length, 5, 'due riquadri insieme: cinque is_*, non dieci');
+  assert.strictEqual(chiamate.length, 6, 'due riquadri insieme: sei is_* (con is_commissione dal 10/12/2026), non dodici');
   assert.ok(a.segr && b.segr && !a.direttore);
   await ruoli();
-  assert.strictEqual(chiamate.length, 5, 'poi si usa la memoria');
+  assert.strictEqual(chiamate.length, 6, 'poi si usa la memoria');
   window.S.user.email = 'altro@example.it';
   await ruoli();
-  assert.strictEqual(chiamate.length, 10, 'un altro accesso rilegge');
+  assert.strictEqual(chiamate.length, 12, 'un altro accesso rilegge');
 }
 
 /* ── 4. la Scrivania: conteggi di «Qualità dati» per 10 minuti ── */

@@ -84,8 +84,9 @@
     const chiedi = async (f) => { try { const { data, error } = await sb.rpc(f); return !error && data === true; } catch (_e) { return false; } };
     const p = (async () => {
       // presidente (04/10/2026): solo lui firma i documenti nell'app, non il Vicepresidente
-      const [direttore, presidenza, coord, segr, presidente] = await Promise.all(['is_direttore', 'is_presidenza', 'is_coordinatore', 'is_segreteria', 'is_presidente'].map(chiedi));
-      const r = { email, direttore, presidenza, coord, segr, presidente };
+      // commissione (10/12/2026): un consigliere della Commissione Sicurezza, che dà il suo parere sui casi passati alla Commissione
+      const [direttore, presidenza, coord, segr, presidente, commissione] = await Promise.all(['is_direttore', 'is_presidenza', 'is_coordinatore', 'is_segreteria', 'is_presidente', 'is_commissione'].map(chiedi));
+      const r = { email, direttore, presidenza, coord, segr, presidente, commissione };
       if (_ruoliInCorso && _ruoliInCorso.p === p) _ruoli = r;   // un'uscita nel frattempo non lascia ruoli vecchi in memoria
       return r;
     })();
@@ -217,6 +218,16 @@
     host.querySelectorAll('[data-crit]').forEach((r) => r.addEventListener('click', () => apriCritico(Number(r.dataset.crit))));
   }
 
+  /* (10/12/2026) i pareri non sono decisioni: si dice di chi sono */
+  function etichettaEvento(e) {
+    const dd = e.dati || {};
+    if (e.tipo === 'decisione_organo' && dd.valore === 'parere') return 'Parere del Vicepresidente';
+    if (e.tipo === 'decisione' && dd.valore === 'parere' && dd.chi === 'Commissione') return 'Parere di un componente della Commissione Sicurezza';
+    if (e.tipo === 'decisione' && dd.valore === 'proposta') return 'Proposta';
+    if (e.tipo === 'decisione' && dd.valore === 'parere') return 'Parere';
+    return EV_CRIT[e.tipo] || e.tipo;
+  }
+
   async function apriCritico(id) {
     const sb = window.sb;
     const R = await ruoli();
@@ -238,11 +249,15 @@
        automatica delle questioni) vede solo la cronologia: risponde da dove gestisce
        davvero il caso — Zona Coordinatore o l'app segreteria. */
     const perDirettore = R.direttore, perPresidenza = R.presidenza && !R.direttore;
+    /* (10/12/2026) il consigliere della Commissione vede solo i casi passati alla Commissione (lo dice il database) e dà un parere */
+    const perCommissione = R.commissione && !R.direttore && !R.presidenza;
     const miaCarica = S().carica === 'presidente' ? 'Presidente' : S().carica === 'vicepresidente' ? 'Vicepresidente' : null;
     /* (16/11/2026) Presidente e Vicepresidente ne parlano insieme, la parola è solo del Presidente: il Vicepresidente scrive un parere */
     const sonoVice = perPresidenza && miaCarica === 'Vicepresidente';
     const gia = perDirettore
       ? [...(eventi || [])].reverse().find((e) => e.tipo === 'autorizzazione_direttore')
+      : perCommissione
+        ? [...(eventi || [])].reverse().find((e) => e.tipo === 'decisione' && e.dati && e.dati.chi === 'Commissione' && e.dati.utente === String(R.email || '').toLowerCase())
       : perPresidenza
         ? [...(eventi || [])].reverse().find((e) => e.tipo === 'decisione_organo' && (!miaCarica || !e.dati || !e.dati.chi || e.dati.chi === miaCarica))
         : null;
@@ -268,6 +283,13 @@
           <button type="button" class="btn-primary btn-sm" id="dir-cd-si" data-aiuto="Registra in cronologia il tuo parere di SEGNALARE agli organi di vigilanza. Decide il Presidente.">✅ Parere: segnalare</button>`
             : `<button type="button" class="btn-outline btn-sm" id="dir-cd-no" data-aiuto="Registra in cronologia che decidi di NON segnalare agli organi di vigilanza.">⛔ Decido di non segnalare</button>
           <button type="button" class="btn-primary btn-sm" id="dir-cd-si" data-aiuto="Registra in cronologia che decidi di SEGNALARE agli organi di vigilanza. Da qui la segreteria prepara e protocolla la segnalazione.">✅ Decido di segnalare</button>`}</div>`
+      : perCommissione ? `
+        ${gia ? `<p style="font-size:12.5px;color:#555">Hai già dato il tuo parere: ${esc(gia.testo || '')} Puoi darlo di nuovo: vale l'ultimo.</p>` : ''}
+        <p style="font-size:12.5px;color:#555">Se segnalare agli organi di vigilanza (SPISAL e/o ITL) lo decide solo il Presidente. Qui dai il tuo parere di componente della Commissione Sicurezza: resta in cronologia col tuo nome, data e ora, e il Presidente lo vede nel caso.</p>
+        <label style="font-size:12px">Una nota (facoltativa)</label><textarea id="dir-cd-nota" rows="3" style="width:100%;box-sizing:border-box"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn-outline btn-sm" id="dir-cd-no" data-aiuto="Registra in cronologia il tuo parere di NON segnalare. Decide il Presidente.">⛔ Parere: non segnalare</button>
+          <button type="button" class="btn-primary btn-sm" id="dir-cd-si" data-aiuto="Registra in cronologia il tuo parere di SEGNALARE agli organi di vigilanza. Decide il Presidente.">✅ Parere: segnalare</button></div>`
       : '<p style="font-size:12.5px;color:#555">Si risponde da dove si gestisce il caso (Zona Coordinatore o app segreteria): qui solo la cronologia.</p>';
     finestra(`⚠️ Cantiere critico n° ${d.id} — segnalazione agli organi di vigilanza`, `
       ${riga('Cantiere', esc(d.cantiere_desc))}
@@ -276,23 +298,25 @@
       <div style="padding:4px 0;border-bottom:1px solid #f2f2f2;font-size:13px;white-space:pre-wrap"><strong>Note del tecnico:</strong>\n${esc(d.note)}</div>
       ${verbali.length ? riga('Verbali sul cantiere', '<br>' + verbali.map((v) => `${esc(v.nr_verbale)} del ${dIt(v.data_visita)}${v.ipc ? ` — IPC ${esc(v.ipc)}` : ''}${v.segnalazione ? ' — <strong>il tecnico propone la segnalazione</strong>' : ''}`).join('<br>')) : ''}
       <div style="font-weight:600;margin:10px 0 4px">Cronologia</div>
-      ${(eventi || []).filter((e) => e.tipo !== 'stato').map((e) => `<div style="font-size:12.5px;padding:3px 0;white-space:pre-wrap"><span style="color:#888">${oraIt(e.created_at)}</span> <strong>${esc(e.tipo === 'decisione_organo' && e.dati && e.dati.valore === 'parere' ? 'Parere del Vicepresidente' : (EV_CRIT[e.tipo] || e.tipo))}</strong>${e.testo ? ' — ' + esc(e.testo) : ''}</div>`).join('') || '<p style="color:#888;font-size:12.5px">Ancora niente.</p>'}
+      ${(eventi || []).filter((e) => e.tipo !== 'stato').map((e) => `<div style="font-size:12.5px;padding:3px 0;white-space:pre-wrap"><span style="color:#888">${oraIt(e.created_at)}</span> <strong>${esc(etichettaEvento(e))}</strong>${e.testo ? ' — ' + esc(e.testo) : ''}</div>`).join('') || '<p style="color:#888;font-size:12.5px">Ancora niente.</p>'}
       <hr style="margin:10px 0;border:0;border-top:1px solid #eee">
       ${azioni}`);
     const rispondi = (btn, cosa) => con(btn, async () => {
       const domanda = perDirettore
         ? (cosa === 'segnalare' ? 'PROPONI al Presidente di segnalare agli organi di vigilanza per questo cantiere?' : 'PROPONI al Presidente di non segnalare?')
-        : sonoVice
+        : (sonoVice || perCommissione)
           ? (cosa === 'segnalare' ? 'Il tuo PARERE è di segnalare agli organi di vigilanza? Decide il Presidente.' : 'Il tuo PARERE è di non segnalare? Decide il Presidente.')
           : (cosa === 'segnalare' ? 'DECIDI di segnalare agli organi di vigilanza per questo cantiere?' : 'DECIDI di non segnalare?');
       if (!confirm(domanda)) return;
       const { error: e } = perDirettore
         ? await sb.rpc('s_critico_conferma_direttore', { p_id: d.id, p_cosa: cosa, p_nota: ($('dir-cd-nota').value || '').trim() || null })
+        : perCommissione
+          ? await sb.rpc('s_critico_parere_commissione', { p_id: d.id, p_cosa: cosa, p_nota: ($('dir-cd-nota').value || '').trim() || null })
         : await sb.rpc('s_critico_decide_presidenza', { p_id: d.id, p_cosa: cosa, p_nota: ($('dir-cd-nota').value || '').trim() || null });
       if (e) throw new Error(e.message);
-      avviso('Registrato in cronologia.' + (perDirettore ? ' Il caso è passato al Presidente, che decide.' : sonoVice ? ' Il Presidente vede il tuo parere: la decisione è sua.' : ' La segreteria lo vede nel caso.'), 'ok');
+      avviso('Registrato in cronologia.' + (perDirettore ? ' Il caso è passato al Presidente, che decide.' : (sonoVice || perCommissione) ? ' Il Presidente vede il tuo parere: la decisione è sua.' : ' La segreteria lo vede nel caso.'), 'ok');
       chiudi();
-      carica();
+      if (!perCommissione) carica();   // il consigliere non ha la pagina Direzione: resta dov'è
     });
     const si = $('dir-cd-si'), no = $('dir-cd-no');
     if (si) si.addEventListener('click', (ev) => rispondi(ev.currentTarget, 'segnalare'));
