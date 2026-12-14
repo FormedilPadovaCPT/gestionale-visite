@@ -16,7 +16,7 @@ insert into public.s_tendine_registro (id, app, dove, tabella, colonna, voci) va
   ('gest.mc-tip-int', 'gestionale', 'index.html mc-tip-int', 'cantieri', 'cantiere_tip_int', array['1', '2', '3', '4']::text[]),
   ('gest.mc-tip-ope', 'gestionale', 'index.html mc-tip-ope', 'cantieri', 'cantiere_tip_ope', array['2', '1', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']::text[]),
   ('gest.mc-durata', 'gestionale', 'index.html mc-durata', 'cantieri', 'cantiere_durata', array['1', '2', '3', '4', '5', '6', '7']::text[]),
-  ('gest.mp-titolo', 'gestionale', 'index.html mp-titolo', 'persone', 'titolo', array['Sig.', 'Sig.ra', 'Dott.', 'Dott.ssa', 'Geom.', 'P.I.', 'Ing.', 'Arch.', 'Avv.', 'Prof.', 'Rag.']::text[]),
+  ('gest.mp-titolo', 'gestionale', 'index.html mp-titolo', 'persone', 'titolo', array['Sig.', 'Sig.ra', 'Dott.', 'Dott.ssa', 'Geom.', 'P.I.', 'Ing.', 'Arch.', 'Avv.', 'Prof.', 'Prof.ssa', 'Rag.']::text[]),
   ('gest.mp-sesso', 'gestionale', 'index.html mp-sesso', 'persone', 'sesso', array['M', 'F']::text[]),
   ('gest.mi-forma', 'gestionale', 'index.html mi-forma', 'imprese', 'tipo_impresa', array['S.r.l.', 'S.r.l.s', 'S.r.l. Unipersonale', 'S.n.c.', 'S.A.S.', 'S.p.A.', 'S.coop.', 'Consorzio', 'Ditta Individuale', 'Lavoratore autonomo', 'Altro']::text[]),
   ('gest.mi-tipo-ccia', 'gestionale', 'index.html mi-tipo-ccia', 'imprese', 'tipo_iscrizione_ccia', array['Industriale', 'Artigiana', 'Cooperativa', 'Commerciale', 'Lavoratore autonomo', 'Altro']::text[]),

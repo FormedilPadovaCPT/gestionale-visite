@@ -44,12 +44,12 @@ export function creaOsservatorio({ sb, S, ADMIN_EMAIL, $, vGet, vSet, toast }) {
     return {nome:parts.slice(0,-1).join(' '),cognome:parts[parts.length-1]}
   }
   // ── Figure visita: split "Titolo Nome Cognome" e ordine dedotto dal CF ──
-  const _TITOLI_STD=['Sig.','Sig.ra','Dott.','Dott.ssa','Geom.','P.I.','Ing.','Arch.','Avv.','Prof.','Rag.']
+  const _TITOLI_STD=['Sig.','Sig.ra','Dott.','Dott.ssa','Geom.','P.I.','Ing.','Arch.','Avv.','Prof.','Prof.ssa','Rag.']
   function _splitFigura(raw){
     let t=String(raw||'').trim()
     if(!t)return{titolo:null,nome:null,cognome:null}
     let titolo=null
-    const m=t.match(/^(sig\.ra|sig|dott\.ssa|dott|geom|p\.i|ing|arch|avv|prof|rag)\.?\s+/i)
+    const m=t.match(/^(sig\.ra|sig|dott\.ssa|dott|geom|p\.i|ing|arch|avv|prof\.ssa|prof|rag)\.?\s+/i)
     if(m){
       const k=m[1].toLowerCase().replace(/\./g,'')
       titolo=_TITOLI_STD.find(x=>x.toLowerCase().replace(/\./g,'')===k)||null
