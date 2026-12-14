@@ -9741,7 +9741,7 @@ function _evRenderList(){
     <label style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #eee;font-size:13px;cursor:${cpt?'default':'pointer'};${via?'opacity:.5;':''}">
       <input type="checkbox" data-ev-spunta="${i}" ${via?'':'checked'} ${cpt?'disabled title="La copia all\'ufficio parte sempre: è la traccia dell\'invio"':'title="Togli la spunta per non mandargli il verbale"'} onchange="window._evSpunta(${i},this.checked)" style="width:16px;height:16px;flex:0 0 auto;margin:0">
       <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--grey);min-width:72px;letter-spacing:.4px">${esc(e.ruolo||'—')}</span>
-      <span style="flex:1;color:#333">${esc(e.nome||'')}${e.precedente?' <i style="font-size:11px;color:#b35a00">— ha ricevuto una versione precedente</i>':''}${via?' <i style="font-size:11px;color:#999">— non lo riceve</i>':''}</span>
+      <span style="flex:1;color:#333">${esc(e.nome||'')}${e.precedente?' <i style="font-size:11px;color:#b35a00">— ha ricevuto una versione precedente</i>':''}${e.daVerbale?` <i style="font-size:11px;color:#b35a00">— indirizzo preso dal verbale del ${esc(String(e.daVerbale).split('-').reverse().join('/'))}: controlla che sia ancora giusto</i>`:''}${via?' <i style="font-size:11px;color:#999">— non lo riceve</i>':''}</span>
       ${(e.alt&&e.alt.length>1)
         ?`<select onchange="window._evEmails[${i}].email=this.value" title="Questo contatto ha più email: scegli a quale inviare" style="color:var(--orange);font-size:12px;max-width:240px;border:1px solid #f0d9cc;border-radius:6px;padding:2px 4px;background:#fffaf7"${via?' disabled':''}>${e.alt.map(a=>`<option value="${esc(a)}"${a===e.email?' selected':''}>${esc(a)}</option>`).join('')}</select>`
         :`<span style="color:var(--orange);font-size:12px;${via?'text-decoration:line-through;':''}">${esc(e.email)}</span>`}
@@ -9849,6 +9849,41 @@ function _invChip(n){
   b.style.display=(n>0||_soloDaInviare)?'inline-flex':'none'
   b.classList.toggle('on',_soloDaInviare)
   b.textContent=_soloDaInviare?`✉️ Solo da inviare: ${n} \u2715`:`✉️ Da inviare: ${n}`
+}
+/* (14/12/2026) CSE e CSP con il nome ma senza e-mail nel verbale: l'indirizzo si riprende dal verbale
+   precedente dello stesso cantiere con la stessa persona. Nei verbali importati dal vecchio gestionale
+   (1.168, 2023-2026) l'indirizzo del coordinatore sta solo in email_coor, che il modulo nuovo non legge:
+   lo 0038 del cantiere Sartorato è partito senza il CSE. email_coor vale per una figura solo se l'altra
+   manca o è la stessa persona: con CSE e CSP diversi non si sa di chi sia, e non si indovina. */
+function _evFiguraDaPrecedenti(ruolo,v,prec){
+  const k=ruolo==='CSE'?'cse':'csp',altro=k==='cse'?'csp':'cse'
+  const titoli=/^(arch|ing|geom|dott|dottssa|dssa|dr|per|ind|sig|sigra|avv|prof)$/
+  const parole=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z]+/g,' ').trim().split(' ').filter(w=>w&&!titoli.test(w))
+  const chi=parole(v[k+'_cog']).length?parole(v[k+'_cog']):parole(v[k])
+  if(!chi.length)return null
+  const stessa=(p,kk)=>{const w=new Set([...parole(p[kk]),...parole(p[kk+'_cog'])]);return chi.every(x=>w.has(x))}
+  const vuota=(p,kk)=>!parole(p[kk]).length&&!parole(p[kk+'_cog']).length
+  const valida=em=>/^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/.test(em)
+  for(const p of prec||[]){
+    if(!stessa(p,k))continue
+    let em=String(p[k+'_email']||'').trim()
+    if(!em){const c=String(p.email_coor||'').trim();if(c&&(vuota(p,altro)||stessa(p,altro)))em=c}
+    if(em&&valida(em))return{ruolo,nome:v[k]||v[k+'_cog']||ruolo,email:em,daVerbale:p.data_visita||''}
+  }
+  return null
+}
+async function _evFigureDaPrecedenti(v,emails){
+  const manca=['CSP','CSE'].filter(r=>{const k=r.toLowerCase();return !String(v[k+'_email']||'').trim()&&String(v[k]||v[k+'_cog']||'').trim()})
+  if(!manca.length||!v.cantiere_id)return emails
+  const{data,error}=await sb.from('visite').select('visita_id,data_visita,cse,cse_cog,cse_email,csp,csp_cog,csp_email,email_coor')
+    .eq('cantiere_id',v.cantiere_id).neq('visita_id',v.visita_id).lte('data_visita',v.data_visita)
+    .or('elimina.is.null,elimina.eq.0').order('data_visita',{ascending:false}).limit(60)
+  if(error){console.warn('figure dai verbali precedenti:',error);toast('Non sono riuscito a leggere i verbali precedenti del cantiere: controlla a mano l’indirizzo del coordinatore','warn',9000);return emails}
+  manca.forEach(r=>{
+    const t=_evFiguraDaPrecedenti(r,v,data||[])
+    if(t&&!emails.some(e=>(e.email||'').toLowerCase()===t.email.toLowerCase()))emails.push(t)
+  })
+  return emails
 }
 async function _evArricchisciAlt(emails){
   try{
@@ -10112,8 +10147,9 @@ async function inviEmailVerbaleFromList(vid,opz){
     note_for_sn,note_for_m,note_for_tipi,ppre_titolo,ppre_nome,ppre_cog,qual_ppre,tel_ppre,
     comm_nome,comm_cog,comm_rag_soc,comm_tipo_sogg,comm_email,
     resp_lav,rl_email,
-    csp,csp_email,
-    cse,cse_email,
+    csp,csp_cog,csp_email,
+    cse,cse_cog,cse_email,
+    cantiere_id,
     cantieri(cantiere_etichetta,cantiere_indirizzo,cantiere_civico,comune_nome),
     tecnici!visite_tecnico_id_fkey(tecnico_nome,tecnico_cognome)
   `).eq('visita_id',vid).single()
@@ -10147,6 +10183,7 @@ async function inviEmailVerbaleFromList(vid,opz){
   if(v.rl_email?.trim())emails.push({ruolo:'RL',nome:v.resp_lav||'RL',email:v.rl_email.trim()})
   if(v.csp_email?.trim())emails.push({ruolo:'CSP',nome:v.csp||'CSP',email:v.csp_email.trim()})
   if(v.cse_email?.trim())emails.push({ruolo:'CSE',nome:v.cse||'CSE',email:v.cse_email.trim()})
+  await _evFigureDaPrecedenti(v,emails)   // (14/12/2026) CSE/CSP con il nome ma senza e-mail
   ;(impRows||[]).forEach((im,idx)=>{
     const ev=(im.imprese?.impresa_email_ref||'').trim()
     if(ev)emails.push({ruolo:'Impresa',nome:im.imprese?.impresa_nome||`Impresa ${idx+1}`,email:ev,impresa_id:im.impresa_id||null})
