@@ -95,4 +95,75 @@ assert.ok(/cfg\.ufficio_corsi_email/.test(fn) && /cfg\.coordinatore_email/.test(
 assert.ok(/Reply-To/.test(fn), 'si risponde al tecnico');
 assert.ok(!/s_crea_protocollo/.test(fn + js), 'niente protocollo in uscita');
 
-console.log('ok consulenza-rapporto');
+/* ── riapertura e rettifica (19/12/2026) ── */
+const sql2 = leggi('supabase/sql/2026_12_19_consulenze_rettifica_allegati.sql');
+assert.ok(/if not public\.is_segreteria\(\) then raise exception 'Un rapporto definitivo lo riapre solo la segreteria'/.test(sql2), 'riapre solo la segreteria');
+assert.ok(/length\(btrim\(coalesce\(p_motivo, ''\)\)\) < 5/.test(sql2), 'col motivo');
+assert.ok(/if rett then\n\s*v_es := r\.esercizio; v_num := r\.numero;/.test(sql2), 'la rettifica tiene il numero');
+assert.ok(/v_ver := coalesce\(r\.versione, 0\) \+ 1;/.test(sql2), 'versione +1');
+assert.ok(/v_cap := coalesce\(r\.ore_autorizzate, i\.ore\);/.test(sql2), 'il tetto restano le ore autorizzate, anche alla rettifica');
+assert.ok(/if rett and i\.stato <> 'eseguito' then/.test(sql2) && /Ore non aggiornate/.test(sql2), 'incarico chiuso: le ore non si toccano');
+assert.ok(/new\.versione is distinct from old\.versione/.test(sql2) && /new\.inviato_il is distinct from old\.inviato_il/.test(sql2), 'versione e invio li scrive solo il sistema');
+assert.ok(/stato in \('bozza', 'riaperto'\)/.test(sql2), 'sul riaperto si scrive');
+assert.ok(/create table if not exists public\.consulenze_rapporti_invii/.test(sql2) && /create table if not exists public\.consulenze_rapporti_allegati/.test(sql2));
+assert.ok(!/create policy cralle_(ins|del)/.test(sql2), 'righe degli allegati: le crea e le toglie solo la funzione, insieme al file su Drive');
+
+const ctx2 = { document: { getElementById: () => null, addEventListener: () => {} }, S: { user: { email: 'a@b.it' } } };
+ctx2.window = ctx2; vm.createContext(ctx2); vm.runInContext(js, ctx2);
+const C2 = ctx2.ConsRapp;
+assert.strictEqual(C2.nomeFile({ tipo: 'incontro', impresa: 'Rossi srl', data: '2026-12-18', numero: 3, esercizio: '26-27', versione: 2, stato: 'definitivo' }),
+  '2026_12_18_REL_Rossi_rapporto-consulenza_n3-26-27_rev2.pdf', 'la rettifica porta _revN');
+assert.strictEqual(C2.nomeFile({ tipo: 'incontro', impresa: 'Rossi', data: '2026-12-18', numero: 3, esercizio: '26-27', versione: 1, stato: 'riaperto' }),
+  '2026_12_18_REL_Rossi_rapporto-consulenza_n3-26-27_rev2_bozza.pdf', 'l\'anteprima del riaperto è una bozza della versione 2');
+const d1 = C2.datiStampati({ tipo: 'incontro', data: '2026-12-18', indicazioni: 'a', argomenti: [], seguito: {} }, [{ cognome: 'Rossi' }], []);
+const d2 = C2.datiStampati({ tipo: 'incontro', data: '2026-12-18', indicazioni: 'b', argomenti: [], seguito: {} }, [{ cognome: 'Rossi' }, { cognome: 'Bianchi' }], [{ tipo: 'foto', drive_id: 'x' }]);
+const mod = C2.confronta(d1, d2);
+assert.ok(mod.includes('Modificato: Indicazioni') && mod.includes('Aggiunto: Fotografie') && mod.some((m) => /Persone/.test(m)), 'le sezioni cambiate: ' + mod.join(' | '));
+assert.strictEqual(C2.confronta(null, d2).length, 0, 'senza invio di prima non si inventano modifiche');
+assert.ok(/\$\('cr-riapri'\)\.hidden = !\(def && window\.__isSegreteria\)/.test(js), 'il pulsante Riapri solo alla segreteria');
+assert.ok(/sb\.rpc\('consulenza_riapri', \{ p_id: rap\.id, p_motivo: motivo\.trim\(\) \}\)/.test(js));
+assert.ok(/✏️ Correggi il rapporto/.test(js), 'il tecnico ritrova il rapporto riaperto');
+assert.ok(/RETTIFICA' \+ \(r\.stato === 'riaperto' \? ' \(bozza\)' : ''\) \+ ' — sostituisce integralmente/.test(js), 'il PDF lo dice in testa');
+assert.ok(/Math\.min\(1, 1600 \/ Math\.max\(img\.naturalWidth, img\.naturalHeight\)\)/.test(js), 'le foto si riducono prima di caricarle');
+assert.ok(/azione: 'carica'/.test(js) && /azione: 'scarica'/.test(js) && /azione: 'elimina'/.test(js));
+assert.ok(!/sb\.storage/.test(js), 'niente su Supabase Storage: i file stanno su Drive');
+
+/* ── la funzione: allegati e rettifica ── */
+assert.ok(/b\?\.azione === 'scarica'/.test(fn) && /utente\.from\('consulenze_rapporti_allegati'\)/.test(fn), 'si scarica solo ciò che si vede');
+assert.ok(/\.in\('stato', \['bozza', 'riaperto'\]\)/.test(fn), 'si carica e si toglie solo su bozza o riaperto, con l\'accesso di chi chiama');
+assert.ok(!/type: 'anyone'/.test(fn), 'nessun link pubblico');
+assert.ok(/trashed: true/.test(fn) && !/method: 'DELETE'/.test(fn), 'nel cestino di Drive, non cancellato');
+assert.ok(/rett \? prima\.flatMap\(\(x: any\) => x\.inviato_a/.test(fn), 'la rettifica va anche a chi aveva la versione di prima');
+assert.ok(/if \(peso > MAX_MAIL\) throw new Error/.test(fn), 'mail troppo pesante: non parte');
+assert.ok(/from\('consulenze_rapporti_invii'\)\.insert/.test(fn), 'ogni invio resta registrato');
+
+/* le frasi della mail e i file ammessi, eseguendo la funzione vera senza le librerie di rete */
+(async () => {
+  const os = require('os');
+  const { pathToFileURL } = require('url');
+  const sorg = fn.replace(/^import .*$/gm, '')
+    + '\nfunction serve() {}\nfunction createClient() { return {} }\nasync function getToken() { return "" }\n';
+  const tmp = path.join(os.tmpdir(), 'cons-fn-' + process.pid + '.mts');
+  fs.writeFileSync(tmp, sorg);
+  try {
+    const m = await import(pathToFileURL(tmp).href);
+    assert.ok(m.nomeAllegatoValido('documento', 'verbale.pdf', 'application/pdf'));
+    assert.ok(m.nomeAllegatoValido('documento', 'DVR 2026.docx', ''));
+    assert.ok(!m.nomeAllegatoValido('documento', 'fattura.pdf.exe', ''), 'gli eseguibili no');
+    assert.ok(!m.nomeAllegatoValido('documento', 'script.js', ''));
+    assert.ok(m.nomeAllegatoValido('foto', 'a.jpg', 'image/jpeg'));
+    assert.ok(!m.nomeAllegatoValido('foto', 'a.gif', 'image/gif'));
+    const r = { tipo: 'incontro', numero: 4, esercizio: '26-27', data: '2026-12-18', luogo: 'sede_formedil', impresa: 'Rossi', seguito: { formazione: true } };
+    const pers = [{ nome: 'Mario', cognome: 'Rossi', email: 'm@r.it', riceve: true }];
+    const a = m.testoMail(r, pers, { tecnico_nome: 'Nicola' }, {});
+    assert.ok(!/RETTIFICA/.test(a.oggetto) && /Ufficio corsi/.test(a.html));
+    const b = m.testoMail(r, pers, { tecnico_nome: 'Nicola' }, {}, { dataPrima: '2026-12-18T10:00:00Z', modifiche: ['Modificato: Indicazioni'], nota: 'Aggiunta una persona' });
+    assert.ok(/^FORMEDIL Padova -AREA SICUREZZA E SALUTE- RETTIFICA Rapporto di consulenza n\. 4\/26-27/.test(b.oggetto), b.oggetto);
+    assert.ok(/già trasmesso il 18\/12\/2026, è stato rettificato/.test(b.html) && /<li>Modificato: Indicazioni<\/li>/.test(b.html));
+    assert.ok(/sostituisce integralmente/.test(b.html) && /Nota: Aggiunta una persona/.test(b.html) && !/Ufficio corsi/.test(b.html));
+    const q = m.testoMail({ ...r, tipo: 'quesito' }, pers, {}, {}, { dataPrima: '2026-12-18' });
+    assert.ok(/la risposta al Vostro quesito n\. 4\/26-27, già trasmessa il 18\/12\/2026, è stata rettificata/.test(q.html), q.html);
+    console.log('ok consulenza-rapporto');
+  } finally { fs.unlinkSync(tmp); }
+})().catch((e) => { console.error(e); process.exit(1); });
+

@@ -27,6 +27,20 @@
       Coordinatore e il tecnico in copia (e l'Ufficio corsi se il
       seguito è la formazione). I destinatari li legge il server.
 
+   Riapertura e rettifica (19/12/2026, chiesto dall'utente): la
+   segreteria riapre un rapporto definitivo col motivo
+   (consulenza_riapri); il tecnico, o la segreteria, lo corregge e
+   «Definitivo e invia» lo rimanda come RETTIFICA: stesso numero,
+   versione +1, il PDF e la mail dicono che sostituisce quello di
+   prima e quali sezioni sono cambiate; la ricevono anche quelli
+   che avevano avuto la versione di prima.
+
+   Foto e allegati (19/12/2026, chiesto dall'utente): stanno su
+   Drive, nella cartella del rapporto, non su Supabase; li carica e
+   li legge la funzione send-rapporto-consulenza («azione»). Le foto
+   vanno nel PDF con la didascalia (ridotte qui a 1600 px), i
+   documenti spuntati «alla mail» in allegato alla mail.
+
    Disegno: proposte_grafiche/2026_12_19_consulenze-nel-gestionale.html
    ============================================================ */
 
@@ -55,6 +69,12 @@
   let documenti = [];      // ['dvr', …]
   let norme = [];          // [{rif, vigente}]
   let logoImg = null;
+  let allegati = [];       // foto e documenti del rapporto (consulenze_rapporti_allegati)
+  let allegatiOrig = [];   // per salvare solo didascalie e spunte cambiate
+  const fotoB64 = {};      // id → data URL, per miniature e PDF
+  let invii = [];          // gli invii fatti (consulenze_rapporti_invii): la rettifica si confronta con l'ultimo
+  let riaperti = null;     // incarichi con il rapporto riaperto dalla segreteria (per il pulsante)
+  let riapertiInCorso = false;
 
   /* ── quali incarichi ── */
   function tipoDa(r) {
@@ -67,10 +87,28 @@
   const mio = (r) => !!(r?.tecnico_email && window.S?.user?.email
     && String(r.tecnico_email).toLowerCase() === String(S.user.email).toLowerCase());
 
+  /* i rapporti riaperti dalla segreteria: l'incarico è già eseguito, ma il tecnico deve correggere */
+  function caricaRiaperti() {
+    if (riapertiInCorso || !window.sb) return;
+    riapertiInCorso = true;
+    sb.from('consulenze_rapporti').select('incarico_id').eq('stato', 'riaperto').then(({ data, error }) => {
+      riapertiInCorso = false;
+      if (error) { console.warn('rapporti riaperti non letti:', error.message); riaperti = riaperti || new Set(); return; }
+      const nuovo = new Set((data || []).map((x) => x.incarico_id));
+      const cambiato = !riaperti || nuovo.size !== riaperti.size || [...nuovo].some((x) => !riaperti.has(x));
+      riaperti = nuovo;
+      if (cambiato && nuovo.size && typeof window.renderIncarichi === 'function') window.renderIncarichi();
+    });
+  }
+
   /* il pulsante nella scheda dell'incarico (index.html, renderIncarichi) */
   function pulsante(r) {
     const t = tipoDa(r);
     if (!t) return '';
+    if (riaperti === null) caricaRiaperti();
+    if (r.stato !== 'aperto' && riaperti?.has(r.id) && (mio(r) || window.__isSegreteria)) {
+      return '<button class="btn-primary btn-sm" onclick="ConsRapp.apri(' + r.id + ')" data-aiuto="La segreteria ha riaperto il rapporto: correggilo e rimandalo. Parte come rettifica, con lo stesso numero, anche a chi aveva ricevuto la versione di prima.">✏️ Correggi il rapporto</button>';
+    }
     if (r.stato === 'aperto') {
       if (!mio(r)) return '';
       return '<button class="btn-primary btn-sm" onclick="ConsRapp.apri(' + r.id + ')" data-aiuto="'
@@ -104,6 +142,13 @@
       #modal-cons-rapp .cr-ris button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #f0f0f0;background:#fff;padding:7px 9px;font-size:12.5px;cursor:pointer}
       #modal-cons-rapp .cr-ris button:hover{background:#fff1e8}
       #modal-cons-rapp .cr-def{background:#eef7dd;border:1px solid #95C22F;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#456b12;margin-bottom:8px}
+      #modal-cons-rapp .cr-riap{background:#fff4e5;border:1px solid #e7500f;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#7a3a00;margin-bottom:8px}
+      #modal-cons-rapp .cr-alle{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:8px}
+      #modal-cons-rapp .cr-foto{border:1px solid #eee;border-radius:8px;padding:6px;background:#fafafa;font-size:12px}
+      #modal-cons-rapp .cr-foto .cr-mini{width:100%;height:100px;object-fit:cover;border-radius:5px;background:#eee;display:block}
+      #modal-cons-rapp .cr-foto input{width:100%;font-size:12px;margin-top:4px}
+      #modal-cons-rapp .cr-doc{display:flex;gap:8px;align-items:center;border:1px solid #eee;border-radius:8px;padding:6px 9px;background:#fafafa;font-size:12.5px;margin-bottom:5px;flex-wrap:wrap}
+      #modal-cons-rapp .cr-doc .cr-doc-nome{flex:1;min-width:160px;word-break:break-all}
       @media (max-width:640px){#modal-cons-rapp .cr-pers{grid-template-columns:1fr 1fr}}`;
     document.head.appendChild(css);
     const box = document.createElement('div');
@@ -113,6 +158,7 @@
   <div class="modal-box" style="max-width:720px">
     <h3 id="cr-titolo">Consulenza</h3>
     <div id="cr-def"></div>
+    <div id="cr-riap"></div>
     <div id="cr-info" style="font-size:12px;color:#555;background:#f7f7f7;border-radius:6px;padding:8px 10px;margin-bottom:6px"></div>
 
     <div class="cr-sez" id="cr-sez-quando">
@@ -174,6 +220,26 @@
     </div>
 
     <div class="cr-sez">
+      <h4>Foto e allegati</h4>
+      <div class="cr-aiuto">Le foto vanno nel PDF, con la didascalia; i documenti spuntati «alla mail» partono in allegato. I file stanno su Drive, nella cartella del rapporto.</div>
+      <div class="cr-alle" id="cr-foto"></div>
+      <div id="cr-doc"></div>
+      <input type="file" id="cr-file-foto" accept="image/jpeg,image/png" multiple hidden>
+      <input type="file" id="cr-file-doc" accept=".pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv,.jpg,.jpeg,.png" multiple hidden>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="btn-outline btn-sm" id="cr-foto-add" data-aiuto="Carica una o più foto (JPEG o PNG) nella cartella del rapporto su Drive. Vanno nel PDF con la didascalia. Prima salva la bozza, se non l'hai ancora salvata.">📷 Aggiungi foto</button>
+        <button type="button" class="btn-outline btn-sm" id="cr-doc-add" data-aiuto="Carica un documento (PDF, Word, Excel, testo, immagine; al massimo 8 MB) nella cartella del rapporto su Drive. Spuntato «alla mail», parte in allegato.">📎 Aggiungi documento</button>
+        <span id="cr-carica-stato" class="cr-aiuto" style="margin:0"></span>
+      </div>
+    </div>
+
+    <div class="cr-sez" id="cr-sez-nota-rett" hidden>
+      <h4>Nota della rettifica</h4>
+      <div class="cr-aiuto">Facoltativa: la leggono i destinatari nella mail, sotto l'elenco delle sezioni cambiate.</div>
+      <div class="field"><textarea id="cr-nota-rett" rows="2" style="width:100%" aria-label="Nota della rettifica per i destinatari"></textarea></div>
+    </div>
+
+    <div class="cr-sez">
       <h4>Seguito proposto</h4>
       <div class="field"><label style="font-weight:400"><input type="checkbox" id="cr-seg-form"> Formazione <span class="cr-aiuto">(l'Ufficio corsi va in copia della mail)</span></label>
         <input type="text" id="cr-seg-form-t" placeholder="quale corso, per chi"></div>
@@ -186,6 +252,7 @@
 
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
       <button class="btn-secondary btn-sm" id="cr-chiudi">Chiudi</button>
+      <button class="btn-outline btn-sm" id="cr-riapri" hidden data-aiuto="Riapre il rapporto definitivo perché si possa correggere: chiede il motivo, che resta interno. Il numero non cambia; rimandato, parte come rettifica.">↩️ Riapri per correggere</button>
       <button class="btn-outline btn-sm" id="cr-pdf" data-aiuto="Scarica il PDF così com'è adesso, per rileggerlo. Non salva e non manda niente.">Anteprima PDF</button>
       <button class="btn-outline btn-sm" id="cr-salva" data-aiuto="Salva la bozza: puoi riprenderla quando vuoi. Non dà il numero e non manda niente.">Salva bozza</button>
       <button class="btn-primary btn-sm" id="cr-invia" data-aiuto="Dà il numero al rapporto, chiude l'incarico, archivia il PDF nel vault e lo manda ai destinatari con l'ufficio in copia. Dopo non si modifica più.">✅ Definitivo e invia</button>
@@ -195,6 +262,11 @@
     document.body.appendChild(box);
 
     $('cr-chiudi').addEventListener('click', chiudi);
+    $('cr-riapri').addEventListener('click', (e) => riapri(e.currentTarget));
+    $('cr-foto-add').addEventListener('click', () => $('cr-file-foto').click());
+    $('cr-doc-add').addEventListener('click', () => $('cr-file-doc').click());
+    $('cr-file-foto').addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; carica('foto', f); });
+    $('cr-file-doc').addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; carica('documento', f); });
     $('cr-salva').addEventListener('click', (e) => salvaBozza(e.currentTarget).catch(() => {}));
     $('cr-pdf').addEventListener('click', () => anteprima().catch((e) => toast('Anteprima non riuscita: ' + e.message, 'err')));
     $('cr-invia').addEventListener('click', (e) => definitivo(e.currentTarget));
@@ -236,10 +308,18 @@
     tec = rT.data;
     richiesta = rD.data || null;
 
+    allegati = []; invii = [];
     if (rap) {
-      const { data: pp, error: eP } = await sb.from('consulenze_rapporti_persone').select('*').eq('rapporto_id', rap.id).order('ordine');
-      if (eP) { toast('Non sono riuscito a leggere le persone del rapporto: ' + eP.message, 'err'); return; }
+      const [{ data: pp, error: eP }, { data: aa, error: eA }, { data: ii, error: eI }] = await Promise.all([
+        sb.from('consulenze_rapporti_persone').select('*').eq('rapporto_id', rap.id).order('ordine'),
+        sb.from('consulenze_rapporti_allegati').select('*').eq('rapporto_id', rap.id).order('ordine').order('id'),
+        sb.from('consulenze_rapporti_invii').select('versione,tipo,inviato_il,inviato_a,dati').eq('rapporto_id', rap.id).order('versione'),
+      ]);
+      const eX = eP || eA || eI;
+      if (eX) { toast('Non sono riuscito a leggere il rapporto per intero (' + eX.message + '): riprova tra poco.', 'err'); return; }
       persone = (pp || []).map((p) => ({ ...p }));
+      allegati = (aa || []).map((a) => ({ ...a }));
+      invii = ii || [];
     } else {
       persone = [];
       const r = richiesta;
@@ -252,6 +332,7 @@
       }
     }
     personeOrig = persone.filter((p) => p.id).map((p) => ({ ...p }));
+    allegatiOrig = allegati.map((a) => ({ ...a }));
     riempi();
     $('modal-cons-rapp').classList.remove('hidden');
   }
@@ -269,6 +350,7 @@
   function riempi() {
     const r = rap || {};
     const def = r.stato === 'definitivo';
+    const riap = r.stato === 'riaperto';
     $('cr-titolo').textContent = tipo === 'quesito' ? '✍️ Risposta a quesito' : '📝 Rapporto di consulenza';
     document.querySelectorAll('#modal-cons-rapp .cr-solo-inc').forEach((el) => { el.style.display = tipo === 'incontro' ? '' : 'none'; });
     document.querySelectorAll('#modal-cons-rapp .cr-solo-que').forEach((el) => { el.style.display = tipo === 'quesito' ? '' : 'none'; });
@@ -286,11 +368,22 @@
       + (inc.ore && Number(inc.corrispettivo) > 0 ? '<div>Autorizzate ' + esc_(inc.ore) + ' h a ' + esc_(inc.corrispettivo) + ' €/h: si pagano le ore effettive, fino alle autorizzate.</div>' : '')
       + (testoRich && tipo === 'incontro' ? '<div style="margin-top:4px;white-space:pre-wrap">' + esc_(testoRich) + '</div>' : '');
 
+    const storia = invii.length > 1 || (riap && invii.length)
+      ? '<div style="margin-top:4px">' + invii.map((x) => (x.tipo === 'rettifica' ? 'Rettifica' : 'Invio') + ' versione ' + x.versione + ' il ' + dIt(x.inviato_il)
+          + ' a ' + esc_((x.inviato_a || []).join(', '))).join('<br>') + '</div>' : '';
     $('cr-def').innerHTML = def
-      ? '<div class="cr-def"><strong>Consulenza n. ' + esc_(r.numero + '/' + r.esercizio) + '</strong>, definitiva dal ' + dIt(r.definitivo_il)
+      ? '<div class="cr-def"><strong>Consulenza n. ' + esc_(r.numero + '/' + r.esercizio) + '</strong>' + ((r.versione || 1) > 1 ? ' (rettifica, versione ' + r.versione + ')' : '')
+        + ', definitiva dal ' + dIt(r.definitivo_il)
         + (r.inviato_il ? ' · inviata il ' + dIt(r.inviato_il) + ' a ' + esc_((r.inviato_a || []).join(', ')) : ' · <strong style="color:#c0392b">non ancora inviata</strong>')
-        + (r.pdf_drive_url ? ' · <a href="' + esc_(r.pdf_drive_url) + '" target="_blank" rel="noopener">apri il PDF archiviato</a>' : '') + '</div>'
+        + (r.pdf_drive_url ? ' · <a href="' + esc_(r.pdf_drive_url) + '" target="_blank" rel="noopener">apri il PDF archiviato</a>' : '') + storia + '</div>'
       : '';
+    $('cr-riap').innerHTML = riap
+      ? '<div class="cr-riap"><strong>↩️ Consulenza n. ' + esc_(r.numero + '/' + r.esercizio) + ' riaperta dalla segreteria</strong> il ' + dIt(r.riaperto_il)
+        + (r.motivo_riapertura ? ': «' + esc_(r.motivo_riapertura) + '»' : '')
+        + '.<br>Correggi e premi «Definitivo e invia la rettifica»: partirà come <strong>rettifica</strong>, con lo stesso numero, ai destinatari spuntati e a chi aveva ricevuto la versione di prima.' + storia + '</div>'
+      : '';
+    $('cr-sez-nota-rett').hidden = !riap;
+    $('cr-nota-rett').value = r.nota_rettifica || '';
 
     $('cr-data').value = r.data || oggi();
     $('cr-dalle').value = hm(r.ora_inizio).padStart(r.ora_inizio ? 5 : 0, '0');
@@ -312,13 +405,16 @@
     documenti = Array.isArray(r.documenti) ? [...r.documenti] : [];
     norme = Array.isArray(r.norme) ? r.norme.map((n) => ({ ...n })) : [];
     $('cr-cerca').value = ''; $('cr-ris').hidden = true;
-    disegnaChips(); disegnaPersone(); disegnaNorme(); mostraDurata();
+    disegnaChips(); disegnaPersone(); disegnaNorme(); disegnaAllegati(def); mostraDurata();
 
     /* definitivo = solo lettura: il database lo rifiuterebbe comunque */
     document.querySelectorAll('#modal-cons-rapp input, #modal-cons-rapp select, #modal-cons-rapp textarea, #modal-cons-rapp .cr-chip, #cr-pers-add, #cr-norma-add')
       .forEach((el) => { el.disabled = def; });
+    $('cr-foto-add').hidden = def; $('cr-doc-add').hidden = def;
     $('cr-salva').hidden = def;
     $('cr-invia').hidden = def;
+    $('cr-invia').textContent = riap ? '✅ Definitivo e invia la rettifica' : '✅ Definitivo e invia';
+    $('cr-riapri').hidden = !(def && window.__isSegreteria);
     $('cr-reinvia').hidden = !(def && !r.inviato_il && mio(inc));
     $('cr-pdf').textContent = def ? '📄 Scarica il PDF' : 'Anteprima PDF';
   }
@@ -434,6 +530,163 @@
     });
   }
 
+  /* ── foto e allegati: su Drive, tramite la funzione ── */
+  async function chiamaFunzione(corpo) {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SB_URL}/functions/v1/send-rapporto-consulenza`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || SB_KEY}`, apikey: SB_KEY },
+      body: JSON.stringify(corpo),
+    });
+    let esito = null;
+    try { esito = await r.json(); } catch (_e) { esito = null; }
+    if (!r.ok || !esito || esito.ok !== true) throw new Error(esito?.error || `il server ha risposto ${r.status}`);
+    return esito;
+  }
+  const leggiFile = (f) => new Promise((ok, ko) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result)); rd.onerror = () => ko(new Error('file non letto')); rd.readAsDataURL(f); });
+  /* le foto si riducono qui (1600 px, JPEG): nel PDF bastano, e Drive e la mail non si riempiono */
+  function riduciFoto(f) {
+    return leggiFile(f).then((url) => new Promise((ok, ko) => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => ko(new Error('non è un\'immagine leggibile'));
+      img.src = url;
+    }));
+  }
+  async function carica(tipoAll, files) {
+    if (!files.length) return;
+    const stato = $('cr-carica-stato');
+    try {
+      leggiDidascalie();
+      if (!rap?.id) await salvaBozza(null, true);
+      for (let k = 0; k < files.length; k++) {
+        const f = files[k];
+        stato.textContent = 'Carico ' + (k + 1) + ' di ' + files.length + '…';
+        const url = tipoAll === 'foto' ? await riduciFoto(f) : await leggiFile(f);
+        const b64 = url.split(',')[1] || '';
+        if (b64.length * 3 / 4 > 8 * 1024 * 1024) { toast('«' + f.name + '» supera gli 8 MB: non caricato', 'warn'); continue; }
+        const mime = tipoAll === 'foto' ? 'image/jpeg' : (f.type || 'application/octet-stream');
+        const nome = tipoAll === 'foto' ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
+        try {
+          const es = await chiamaFunzione({ azione: 'carica', rapporto_id: rap.id, tipo: tipoAll, nome, mime, base64: b64 });
+          allegati.push({ ...es.allegato });
+          allegatiOrig.push({ ...es.allegato });
+          if (tipoAll === 'foto') fotoB64[es.allegato.id] = url;
+        } catch (e) { toast('«' + f.name + '» non caricato: ' + e.message, 'err'); }
+      }
+      disegnaAllegati(false);
+    } catch (e) {
+      toast('Caricamento non riuscito: ' + e.message, 'err');
+    } finally { stato.textContent = ''; }
+  }
+  async function fotoUrl(a) {
+    if (a._url) return a._url;
+    if (fotoB64[a.id]) return fotoB64[a.id];
+    const es = await chiamaFunzione({ azione: 'scarica', allegato_id: a.id });
+    fotoB64[a.id] = 'data:' + (es.mime || 'image/jpeg') + ';base64,' + es.base64;
+    return fotoB64[a.id];
+  }
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((n || 0) / 1024)) + ' KB');
+  function disegnaAllegati(solaLettura) {
+    const foto = allegati.filter((a) => a.tipo === 'foto');
+    const docs = allegati.filter((a) => a.tipo === 'documento');
+    $('cr-foto').innerHTML = foto.map((a) => '<div class="cr-foto" data-id="' + a.id + '"><img class="cr-mini" alt="' + esc_(a.didascalia || 'foto') + '" data-foto="' + a.id + '">'
+      + '<input type="text" data-did="' + a.id + '" value="' + esc_(a.didascalia || '') + '" placeholder="didascalia" aria-label="Didascalia della foto"' + (solaLettura ? ' disabled' : '') + '>'
+      + (solaLettura ? '' : '<a href="#" data-togli-all="' + a.id + '" style="color:#c0392b">togli</a>') + '</div>').join('');
+    $('cr-doc').innerHTML = docs.map((a) => '<div class="cr-doc"><span class="cr-doc-nome">📄 <a href="#" data-apri-all="' + a.id + '">' + esc_(a.nome) + '</a> <span class="cr-aiuto" style="margin:0">' + kb(a.dimensione) + '</span></span>'
+      + '<label style="font-weight:400"><input type="checkbox" data-mail="' + a.id + '"' + (a.alla_mail ? ' checked' : '') + (solaLettura ? ' disabled' : '') + '> alla mail</label>'
+      + (solaLettura ? '' : '<a href="#" data-togli-all="' + a.id + '" style="color:#c0392b">togli</a>') + '</div>').join('')
+      || (foto.length ? '' : '<div class="cr-aiuto">Nessuna foto e nessun documento.</div>');
+    document.querySelectorAll('#cr-foto img[data-foto]').forEach((img) => {
+      const a = allegati.find((x) => String(x.id) === img.dataset.foto);
+      if (a) fotoUrl(a).then((u) => { img.src = u; }).catch(() => { img.alt = 'foto non letta da Drive'; });
+    });
+    document.querySelectorAll('#modal-cons-rapp [data-togli-all]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); togliAllegato(+el.dataset.togliAll); }));
+    document.querySelectorAll('#modal-cons-rapp [data-apri-all]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); apriDocumento(+el.dataset.apriAll); }));
+  }
+  function leggiDidascalie() {
+    document.querySelectorAll('#cr-foto input[data-did]').forEach((el) => { const a = allegati.find((x) => String(x.id) === el.dataset.did); if (a) a.didascalia = el.value.trim(); });
+    document.querySelectorAll('#cr-doc input[data-mail]').forEach((el) => { const a = allegati.find((x) => String(x.id) === el.dataset.mail); if (a) a.alla_mail = el.checked; });
+  }
+  async function togliAllegato(id) {
+    const a = allegati.find((x) => x.id === id); if (!a) return;
+    if (!confirm('Tolgo «' + (a.didascalia || a.nome) + '» dal rapporto? Il file va nel cestino di Drive.')) return;
+    leggiDidascalie();
+    try {
+      await chiamaFunzione({ azione: 'elimina', allegato_id: id });
+      allegati = allegati.filter((x) => x.id !== id); allegatiOrig = allegatiOrig.filter((x) => x.id !== id);
+      disegnaAllegati(false);
+    } catch (e) { toast('Non tolto: ' + e.message, 'err'); }
+  }
+  async function apriDocumento(id) {
+    const a = allegati.find((x) => x.id === id); if (!a) return;
+    try {
+      const es = await chiamaFunzione({ azione: 'scarica', allegato_id: id });
+      const bytes = Uint8Array.from(atob(es.base64), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: es.mime || 'application/octet-stream' }));
+      const l = document.createElement('a'); l.href = url; l.download = a.nome; document.body.appendChild(l); l.click(); l.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) { toast('Documento non letto: ' + e.message, 'err'); }
+  }
+
+  /* ── riapertura (solo segreteria) ── */
+  async function riapri(btn) {
+    const motivo = prompt('Perché riapri la consulenza n. ' + rap.numero + '/' + rap.esercizio + '? Che cosa va corretto?\n(Resta interno: non va nel PDF né nella mail.)');
+    if (motivo == null) return;
+    if (motivo.trim().length < 5) { toast('Scrivi che cosa va corretto', 'warn'); return; }
+    btn.disabled = true;
+    try {
+      const { error } = await sb.rpc('consulenza_riapri', { p_id: rap.id, p_motivo: motivo.trim() });
+      if (error) throw new Error(error.message);
+      toast('Riaperta: il tecnico trova «✏️ Correggi il rapporto» negli Incarichi. Rimandata, parte come rettifica.', 'ok');
+      riaperti = null;
+      const id = inc.id;
+      await apri(id);
+      if (typeof window.loadIncarichi === 'function') window.loadIncarichi().catch(() => {});
+    } catch (e) { toast('Non riaperta: ' + e.message, 'err'); } finally { btn.disabled = false; }
+  }
+
+  /* ── i dati che finiscono stampati, per sezione: la rettifica dice quali sono cambiati ── */
+  function datiStampati(r, pers, alle) {
+    const desc = (g, c) => voci[g]?.find((v) => v.codice === c)?.descrizione || c;
+    const ruolo = (p) => (p.ruolo === 'altro' ? p.ruolo_altro : desc('ruolo', p.ruolo)) || '';
+    const s = r.seguito || {};
+    const d = {
+      'Data e orario': [dIt(r.data), hm(r.ora_inizio), hm(r.ora_fine), r.tipo === 'quesito' ? r.modo_risposta : ''].join(' '),
+      'Luogo': r.tipo === 'quesito' ? '' : [LUOGHI[r.luogo] || '', r.indirizzo || '', r.comune || ''].join(' '),
+      'Persone': (pers || []).filter((p) => p.nome || p.cognome).map((p) => [p.nome, p.cognome, ruolo(p), p.organizzazione].filter(Boolean).join(' ')).join('; '),
+      'Quesito': r.quesito || '', 'Risposta': r.risposta || '',
+      'Argomenti': (r.argomenti || []).map((a) => desc('argomento', a.codice) + ': ' + (a.testo || '')).join('; '),
+      'Norme citate': (r.norme || []).map((n) => n.rif).join('; '),
+      'Documenti esaminati': [...(r.documenti || []).map((c) => desc('documento', c)), r.documenti_altro || ''].filter(Boolean).join('; '),
+      'Indicazioni': r.indicazioni || '',
+      'Seguito proposto': [s.formazione ? 'formazione ' + (s.formazione_testo || '') : '', s.sopralluogo ? 'sopralluogo ' + (s.sopralluogo_data || '') + ' ' + (s.sopralluogo_testo || '') : '', s.incontro ? 'incontro ' + (s.incontro_testo || '') : ''].filter(Boolean).join('; '),
+      'Fotografie': (alle || []).filter((a) => a.tipo === 'foto').map((a) => a.drive_id + ' ' + (a.didascalia || '')).join('; '),
+      'Documenti allegati': (alle || []).filter((a) => a.tipo === 'documento' && a.alla_mail).map((a) => a.nome).join('; '),
+    };
+    Object.keys(d).forEach((k) => { d[k] = String(d[k]).replace(/\s+/g, ' ').trim(); });
+    return d;
+  }
+  function confronta(prima, ora) {
+    if (!prima) return [];
+    const nomi = { 'Persone': r_tipo() === 'quesito' ? 'Destinatari' : 'Persone presenti' };
+    return Object.keys(ora).filter((k) => (prima[k] || '') !== (ora[k] || '')).map((k) => {
+      const n = nomi[k] || k;
+      if (!prima[k]) return 'Aggiunto: ' + n;
+      if (!ora[k]) return 'Tolto: ' + n;
+      return 'Modificato: ' + n;
+    });
+  }
+  const r_tipo = () => tipo;
+  const ultimoInvioPrima = (ver, lista) => (lista || invii).filter((x) => x.versione < ver).slice(-1)[0] || null;
+  const versioneDi = (r) => (r.stato === 'riaperto' ? (r.versione || 1) + 1 : (r.versione || 1));
+
   /* ── lettura della maschera ── */
   function leggi() {
     leggiTestiArgomenti(); leggiPersone(); leggiNorme();
@@ -459,6 +712,7 @@
       documenti_altro: inc_ ? (val('cr-doc-altro') || null) : null,
       indicazioni: inc_ ? (val('cr-indicazioni') || null) : null,
       norme: inc_ ? [] : norme.filter((n) => n.rif),
+      ...(rap?.stato === 'riaperto' ? { nota_rettifica: val('cr-nota-rett') || null } : {}),
       seguito: {
         formazione: $('cr-seg-form').checked, formazione_testo: val('cr-seg-form-t'),
         sopralluogo: $('cr-seg-sop').checked, sopralluogo_data: val('cr-seg-sop-d') || null, sopralluogo_testo: val('cr-seg-sop-t'),
@@ -509,6 +763,14 @@
         if (error) throw new Error('persona tolta ' + (o.cognome || '') + ': ' + error.message);
       }
       personeOrig = persone.filter((p) => p.id).map((p) => ({ ...p, ordine: persone.indexOf(p) }));
+      leggiDidascalie();
+      for (const a of allegati) {
+        const o = allegatiOrig.find((x) => x.id === a.id);
+        if (o && (o.didascalia || '') === (a.didascalia || '') && !!o.alla_mail === !!a.alla_mail) continue;
+        const { error } = await sb.from('consulenze_rapporti_allegati').update({ didascalia: a.didascalia || null, alla_mail: !!a.alla_mail }).eq('id', a.id);
+        if (error) throw new Error('allegato «' + a.nome + '»: ' + error.message);
+      }
+      allegatiOrig = allegati.map((a) => ({ ...a }));
       if (!silenzioso) toast('Bozza salvata: la riprendi dalla pagina Incarichi', 'ok');
       return rap;
     } catch (e) {
@@ -528,9 +790,26 @@
     const dest = persone.filter((p) => p.riceve && emailOk(p.email));
     if (!dest.length) { toast('Spunta «riceve» su almeno una persona con l\'indirizzo e-mail', 'warn'); return; }
     if (!tec.firma_url) { toast('Manca la tua firma scansionata: caricala dal profilo, come per i verbali', 'warn'); return; }
-    const msg = (tipo === 'quesito' ? 'La risposta' : 'Il rapporto') + ' prende il numero, l\'incarico n. ' + inc.id + ' si chiude e la mail parte a:\n'
-      + dest.map((p) => '• ' + [p.nome, p.cognome].filter(Boolean).join(' ') + ' <' + p.email + '>').join('\n')
-      + '\ncon l\'ufficio, il Coordinatore e te in copia' + (d.seguito.formazione ? ' (e l\'Ufficio corsi)' : '') + '.\n\nDopo non si modifica più. Procedo?';
+    leggiDidascalie();
+    const peso = allegati.filter((a) => a.tipo === 'documento' && a.alla_mail).reduce((s, a) => s + (a.dimensione || 0), 0);
+    if (peso > 15 * 1048576) { toast('I documenti «alla mail» pesano ' + kb(peso) + ': al massimo 15 MB. Togli la spunta a qualcuno (restano nella cartella del rapporto).', 'warn'); return; }
+    const elenco = dest.map((p) => '• ' + [p.nome, p.cognome].filter(Boolean).join(' ') + ' <' + p.email + '>').join('\n');
+    let msg;
+    if (rap?.stato === 'riaperto') {
+      const ver = versioneDi(rap);
+      const prec = ultimoInvioPrima(ver);
+      const mod = confronta(prec?.dati, datiStampati({ ...rap, ...d }, persone, allegati));
+      const altri = [...new Set(invii.flatMap((x) => x.inviato_a || []))].filter((e) => !dest.some((p) => p.email.trim().toLowerCase() === e));
+      if (!mod.length && !confirm('Rispetto alla versione inviata' + (prec ? ' il ' + dIt(prec.inviato_il) : '') + ' non risulta cambiato niente di ciò che si stampa. La mando lo stesso come rettifica?')) return;
+      msg = 'La consulenza n. ' + rap.numero + '/' + rap.esercizio + ' parte come RETTIFICA (versione ' + ver + '): sostituisce quella inviata' + (prec ? ' il ' + dIt(prec.inviato_il) : '') + '.\n'
+        + (mod.length ? 'Cambiato: ' + mod.join('; ') + '.\n' : '')
+        + '\nLa ricevono:\n' + elenco + (altri.length ? '\ne chi aveva la versione di prima: ' + altri.join(', ') : '')
+        + '\ncon l\'ufficio, il Coordinatore e il tecnico in copia.\n\nProcedo?';
+    } else {
+      msg = (tipo === 'quesito' ? 'La risposta' : 'Il rapporto') + ' prende il numero, l\'incarico n. ' + inc.id + ' si chiude e la mail parte a:\n'
+        + elenco
+        + '\ncon l\'ufficio, il Coordinatore e te in copia' + (d.seguito.formazione ? ' (e l\'Ufficio corsi)' : '') + '.\n\nDopo non si modifica più (la segreteria lo può riaprire). Procedo?';
+    }
     if (!confirm(msg)) return;
     btn.disabled = true; const testo = btn.textContent; btn.textContent = 'Salvo…';
     try {
@@ -541,6 +820,7 @@
       const { data: r2, error: e2 } = await sb.from('consulenze_rapporti').select('*').eq('id', rap.id).maybeSingle();
       if (e2 || !r2) throw new Error('numero dato (' + (es?.etichetta || '') + ') ma non riesco a rileggere il rapporto: riaprilo dagli Incarichi e premi «Invia di nuovo»');
       rap = r2;
+      riaperti = null;
       if (es?.oltre_autorizzate) toast('Durata oltre le ore autorizzate: si pagano le autorizzate, la segreteria decide sulle altre.', 'warn');
       btn.textContent = 'Archivio e invio…';
       await invia(null);
@@ -558,17 +838,19 @@
       await window.libreria('pdf');
       doc = await pdfRapporto(rap, persone, tec, inc);
       nome = nomeFile(rap);
+      const dati = datiStampati(rap, persone, allegati);
+      const modifiche = (rap.versione || 1) > 1 ? confronta(ultimoInvioPrima(rap.versione || 1)?.dati, dati) : [];
       const b64 = doc.output('datauristring').split(',')[1];
       const { data: { session } } = await sb.auth.getSession();
       const r = await fetch(`${SB_URL}/functions/v1/send-rapporto-consulenza`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || SB_KEY}`, apikey: SB_KEY },
-        body: JSON.stringify({ rapporto_id: rap.id, pdf_base64: b64, nome_file: nome }),
+        body: JSON.stringify({ rapporto_id: rap.id, pdf_base64: b64, nome_file: nome, dati, modifiche }),
       });
       let esito = null;
       try { esito = await r.json(); } catch (_e) { esito = null; }
       if (!r.ok || !esito || esito.ok !== true) throw new Error(esito?.error || `il server ha risposto ${r.status}`);
-      toast('Consulenza n. ' + esito.numero + ' inviata a ' + esito.destinatari.join(', ')
+      toast('Consulenza n. ' + esito.numero + (esito.rettifica ? ' (rettifica)' : '') + ' inviata a ' + esito.destinatari.join(', ')
         + (esito.archiviato ? ', archiviata nel vault' : ' — ⚠️ archivio non riuscito: il PDF è stato scaricato, mandalo alla segreteria'), esito.archiviato ? 'ok' : 'warn');
       if (!esito.archiviato) doc.save(nome);
       chiudi();
@@ -585,8 +867,9 @@
 
   async function anteprima() {
     await window.libreria('pdf');
-    const r = rap?.stato === 'definitivo' ? rap : { ...leggi(), id: rap?.id, stato: 'bozza' };
-    if (rap?.stato !== 'definitivo') leggiPersone();
+    const r = rap?.stato === 'definitivo' ? rap
+      : { ...leggi(), id: rap?.id, stato: rap?.stato || 'bozza', numero: rap?.numero, esercizio: rap?.esercizio, versione: rap?.versione };
+    if (rap?.stato !== 'definitivo') { leggiPersone(); leggiDidascalie(); }
     const doc = await pdfRapporto(r, persone, tec, inc);
     doc.save(nomeFile(r));
   }
@@ -597,18 +880,21 @@
       .replace(/\b(s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?|soc(\.|ietà)?\s+coop(\.|erativa)?|s\.?\s?c\.?\s?a\.?\s?r\.?\s?l\.?)\s*$/i, '');
     const pulito = impresa.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'impresa';
     const cosa = r.tipo === 'quesito' ? 'risposta-quesito' : 'rapporto-consulenza';
-    const num = r.numero ? '_n' + r.numero + '-' + r.esercizio : '_bozza';
+    const ver = r.numero ? versioneDi(r) : 1;
+    const num = r.numero ? '_n' + r.numero + '-' + r.esercizio + (ver > 1 ? '_rev' + ver : '') + (r.stato === 'riaperto' ? '_bozza' : '') : '_bozza';
     return String(r.data || oggi()).replace(/-/g, '_') + '_REL_' + pulito + '_' + cosa + num + '.pdf';
   }
 
   /* ── il PDF ── stessa carta del verbale, sezioni diverse; si stampano solo quelle compilate */
-  async function pdfRapporto(r, pers, t, i) {
+  async function pdfRapporto(r, pers, t, i, opz) {
     const { jsPDF } = window.jspdf;
+    const alle = opz?.allegati || allegati, inv = opz?.invii || invii;   // opz: per le prove e l'anteprima fuori dalla maschera
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const PW = 210, L = 15, W = PW - 30, FONDO = 278;
     const ORANGE = [231, 80, 15], GREY = [86, 92, 102], NERO = [40, 40, 40], CHIARO = [247, 246, 243];
     const que = r.tipo === 'quesito';
-    const etich = r.numero ? 'n. ' + r.numero + '/' + r.esercizio : 'BOZZA';
+    const ver = r.numero ? versioneDi(r) : 1;
+    const etich = r.numero ? 'n. ' + r.numero + '/' + r.esercizio + (ver > 1 ? ' rev. ' + ver : '') : 'BOZZA';
     let y = 16;
     const font = (st, sz, col) => { doc.setFont('helvetica', st); doc.setFontSize(sz); doc.setTextColor(...(col || GREY)); };
     const salto = (h) => { if (y + h > FONDO) { doc.addPage(); y = 20; } };
@@ -636,6 +922,17 @@
       + ' — incarico n. ' + i.id + (i.data_richiesta ? ' — richiesta del ' + dIt(i.data_richiesta) : '');
     doc.text(sotto, L, y);
     y += 8;
+    if (ver > 1) {
+      /* la rettifica lo dice in testa, come i verbali */
+      const prec = ultimoInvioPrima(ver, inv);
+      const fr = 'RETTIFICA' + (r.stato === 'riaperto' ? ' (bozza)' : '') + ' — sostituisce integralmente ' + (que ? 'la risposta inviata' : 'il rapporto inviato')
+        + (prec ? ' il ' + dIt(prec.inviato_il) : ' in precedenza') + ', da ritenersi privo di validità.';
+      const ll = doc.splitTextToSize(fr, W - 8);
+      doc.setFillColor(253, 236, 234); doc.setDrawColor(192, 57, 43); doc.setLineWidth(0.3);
+      doc.rect(L, y - 1, W, ll.length * 4.6 + 4, 'FD');
+      font('bold', 9, [192, 57, 43]); doc.text(ll, L + 4, y + 3.4);
+      y += ll.length * 4.6 + 9;
+    }
 
     const tecNome = [t.titolo, t.tecnico_nome, t.tecnico_cognome].filter(Boolean).join(' ');
     const richiedenti = pers.filter((p) => p.riceve).map((p) => [p.nome, p.cognome].filter(Boolean).join(' ')).filter(Boolean).join(', ');
@@ -730,6 +1027,37 @@
     if (s.incontro) seg.push('Nuovo incontro' + (s.incontro_testo ? ': ' + s.incontro_testo : '') + '.');
     if (seg.length) { titolo('Seguito proposto'); paragrafo(seg.join('\n')); }
 
+    const foto = (alle || []).filter((a) => a.tipo === 'foto');
+    if (foto.length) {
+      salto(80);   // il titolo non resta solo in fondo alla pagina
+      titolo('Fotografie');
+      const lw = (W - 6) / 2;
+      let col = 0, hRiga = 0;
+      for (const a of foto) {
+        let url = null;
+        try { url = await fotoUrl(a); } catch (_e) { url = null; }
+        let w = lw, h = 60;
+        if (url) {
+          const dim = await new Promise((ok) => { const im = new Image(); im.onload = () => ok([im.naturalWidth, im.naturalHeight]); im.onerror = () => ok(null); im.src = url; });
+          if (dim) { h = Math.min(65, lw * dim[1] / dim[0]); w = h * dim[0] / dim[1]; }
+        }
+        const did = a.didascalia ? doc.splitTextToSize(a.didascalia, lw) : [];
+        const hTot = h + did.length * 4 + 5;
+        if (col === 0) salto(hTot);
+        const x = L + col * (lw + 6);
+        if (url) doc.addImage(url, 'JPEG', x + (lw - w) / 2, y, w, h, undefined, 'FAST');
+        else { doc.setDrawColor(200, 200, 200); doc.rect(x, y, lw, h); font('italic', 8, GREY); doc.text('foto non letta', x + lw / 2, y + h / 2, { align: 'center' }); }
+        if (did.length) { font('normal', 8, GREY); doc.text(did, x, y + h + 4); }
+        hRiga = Math.max(hRiga, hTot);
+        col++;
+        if (col === 2) { col = 0; y += hRiga + 3; hRiga = 0; }
+      }
+      if (col) y += hRiga + 3;
+      y += 2;
+    }
+    const docAll = (alle || []).filter((a) => a.tipo === 'documento' && a.alla_mail);
+    if (docAll.length) { titolo('Documenti allegati alla mail'); paragrafo(docAll.map((a) => '• ' + a.nome).join('\n')); }
+
     salto(40);
     y += 2;
     font('italic', 8.5, GREY);
@@ -766,5 +1094,5 @@
     logoImg.src = 'logo_formedil.png';
   });
 
-  window.ConsRapp = { apri, pulsante, tipo: tipoDa, mio, nomeFile, pdf: pdfRapporto };
+  window.ConsRapp = { apri, pulsante, tipo: tipoDa, mio, nomeFile, pdf: pdfRapporto, datiStampati, confronta };
 })();
