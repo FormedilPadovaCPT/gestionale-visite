@@ -146,7 +146,11 @@
       #modal-cons-rapp .cr-alle{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:8px}
       #modal-cons-rapp .cr-foto{border:1px solid #eee;border-radius:8px;padding:6px;background:#fafafa;font-size:12px}
       #modal-cons-rapp .cr-foto .cr-mini{width:100%;height:100px;object-fit:cover;border-radius:5px;background:#eee;display:block}
-      #modal-cons-rapp .cr-foto input{width:100%;font-size:12px;margin-top:4px}
+      #modal-cons-rapp .cr-foto label{display:block;font-size:11.5px;color:#565c66;margin-top:5px}
+      #modal-cons-rapp .cr-foto input{width:100%;box-sizing:border-box;font-size:13px;margin-top:2px}
+      #modal-cons-rapp .cr-togli{background:none;border:1px solid transparent;color:#c0392b;font:inherit;font-size:12.5px;padding:4px 8px;border-radius:6px;cursor:pointer;margin-top:4px}
+      #modal-cons-rapp .cr-togli:hover,#modal-cons-rapp .cr-togli:focus-visible{border-color:#c0392b}
+      @media (pointer:coarse){#modal-cons-rapp .cr-togli{min-height:44px;min-width:64px}#modal-cons-rapp .cr-doc label{min-height:44px;display:inline-flex;align-items:center;gap:6px}}
       #modal-cons-rapp .cr-doc{display:flex;gap:8px;align-items:center;border:1px solid #eee;border-radius:8px;padding:6px 9px;background:#fafafa;font-size:12.5px;margin-bottom:5px;flex-wrap:wrap}
       #modal-cons-rapp .cr-doc .cr-doc-nome{flex:1;min-width:160px;word-break:break-all}
       @media (max-width:640px){#modal-cons-rapp .cr-pers{grid-template-columns:1fr 1fr}}`;
@@ -597,12 +601,12 @@
     const foto = allegati.filter((a) => a.tipo === 'foto');
     const docs = allegati.filter((a) => a.tipo === 'documento');
     $('cr-foto').innerHTML = foto.map((a) => '<div class="cr-foto" data-id="' + a.id + '"><img class="cr-mini" alt="' + esc_(a.didascalia || 'foto') + '" data-foto="' + a.id + '">'
-      + '<input type="text" data-did="' + a.id + '" value="' + esc_(a.didascalia || '') + '" placeholder="didascalia" aria-label="Didascalia della foto"' + (solaLettura ? ' disabled' : '') + '>'
-      + (solaLettura ? '' : '<a href="#" data-togli-all="' + a.id + '" style="color:#c0392b">togli</a>') + '</div>').join('');
+      + '<label for="cr-did-' + a.id + '">Didascalia nel PDF</label><input type="text" id="cr-did-' + a.id + '" data-did="' + a.id + '" value="' + esc_(a.didascalia || '') + '" maxlength="300"' + (solaLettura ? ' disabled' : '') + '>'
+      + (solaLettura ? '' : '<button type="button" class="cr-togli" data-togli-all="' + a.id + '">Togli la foto</button>') + '</div>').join('');
     $('cr-doc').innerHTML = docs.map((a) => '<div class="cr-doc"><span class="cr-doc-nome">📄 <a href="#" data-apri-all="' + a.id + '">' + esc_(a.nome) + '</a> <span class="cr-aiuto" style="margin:0">' + kb(a.dimensione) + '</span></span>'
       + '<label style="font-weight:400"><input type="checkbox" data-mail="' + a.id + '"' + (a.alla_mail ? ' checked' : '') + (solaLettura ? ' disabled' : '') + '> alla mail</label>'
-      + (solaLettura ? '' : '<a href="#" data-togli-all="' + a.id + '" style="color:#c0392b">togli</a>') + '</div>').join('')
-      || (foto.length ? '' : '<div class="cr-aiuto">Nessuna foto e nessun documento.</div>');
+      + (solaLettura ? '' : '<button type="button" class="cr-togli" data-togli-all="' + a.id + '">Togli</button>') + '</div>').join('')
+      || (foto.length ? '' : '<div class="cr-aiuto">' + (solaLettura ? 'Nessuna foto e nessun documento.' : 'Nessuna foto e nessun documento: aggiungili qui sotto, se servono.') + '</div>');
     document.querySelectorAll('#cr-foto img[data-foto]').forEach((img) => {
       const a = allegati.find((x) => String(x.id) === img.dataset.foto);
       if (a) fotoUrl(a).then((u) => { img.src = u; }).catch(() => { img.alt = 'foto non letta da Drive'; });
@@ -616,7 +620,7 @@
   }
   async function togliAllegato(id) {
     const a = allegati.find((x) => x.id === id); if (!a) return;
-    if (!confirm('Tolgo «' + (a.didascalia || a.nome) + '» dal rapporto? Il file va nel cestino di Drive.')) return;
+    if (!confirm('Togli «' + (a.didascalia || a.nome) + '» dal rapporto? Il file va nel cestino di Drive, da dove si recupera per 30 giorni.')) return;
     leggiDidascalie();
     try {
       await chiamaFunzione({ azione: 'elimina', allegato_id: id });
@@ -1035,7 +1039,7 @@
       let col = 0, hRiga = 0;
       for (const a of foto) {
         let url = null;
-        try { url = await fotoUrl(a); } catch (_e) { url = null; }
+        try { url = await fotoUrl(a); } catch (_e) { url = null; }   // se Drive non risponde, al posto della foto un riquadro che lo dice
         let w = lw, h = 60;
         if (url) {
           const dim = await new Promise((ok) => { const im = new Image(); im.onload = () => ok([im.naturalWidth, im.naturalHeight]); im.onerror = () => ok(null); im.src = url; });
