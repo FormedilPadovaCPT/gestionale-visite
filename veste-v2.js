@@ -1261,9 +1261,11 @@ body.v2 .v2-scuro::placeholder{color:#888!important}
     /* (20/10/2026) i cicli di visita (statistiche-cicli.js): due sottopagine dello stesso modulo, dopo la Commissione */
     ['cicli', '🔁 Cicli di visita', ['Cicli di visita']],
     ['miglioramento', '📈 Miglioramento e serie', ['Miglioramento e serie']],
+    /* (19/12/2026) i rapporti di consulenza e le risposte ai quesiti (statistiche-consulenze.js) */
+    ['consulenze', '💬 Consulenze', ['Consulenze']],
   ];
   /* le sottopagine: gruppo → il modulo che le disegna (mostra(gruppo) / nascondi()) */
-  const SOTTOPAGINE = { commissione: () => window.statCommissione, cicli: () => window.statCicli, miglioramento: () => window.statCicli };
+  const SOTTOPAGINE = { commissione: () => window.statCommissione, cicli: () => window.statCicli, miglioramento: () => window.statCicli, consulenze: () => window.statConsulenze };
   const gruppoStat = (titolo) => { const g = GRUPPI_STAT.find((x) => x[2].some((c) => String(titolo || '').includes(c))); return g ? g[0] : ''; };
   let _statGruppo = '';
   function pilloleStatistiche() {

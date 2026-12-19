@@ -1667,6 +1667,40 @@
         "visita",
         "serie"
       ]
+    },
+    {
+      "id": "gest.cr-modo",
+      "app": "gestionale",
+      "classe": "dato",
+      "fonte": {
+        "tipo": "html",
+        "file": "consulenza-rapporto.js",
+        "id": "cr-modo"
+      },
+      "tabella": "consulenze_rapporti",
+      "colonna": "modo_risposta",
+      "voci": [
+        "scritto",
+        "telefono"
+      ]
+    },
+    {
+      "id": "gest.cr-luogo",
+      "app": "gestionale",
+      "classe": "dato",
+      "fonte": {
+        "tipo": "html",
+        "file": "consulenza-rapporto.js",
+        "id": "cr-luogo"
+      },
+      "tabella": "consulenze_rapporti",
+      "colonna": "luogo",
+      "voci": [
+        "sede_impresa",
+        "cantiere",
+        "sede_formedil",
+        "distanza"
+      ]
     }
   ],
   "segreteria_gia_presenti": [

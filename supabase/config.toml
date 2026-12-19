@@ -53,6 +53,9 @@ verify_jwt = false
 [functions.send-ceiv]
 verify_jwt = true
 
+[functions.send-rapporto-consulenza]
+verify_jwt = true
+
 [functions.send-relazione-stage]
 verify_jwt = true
 

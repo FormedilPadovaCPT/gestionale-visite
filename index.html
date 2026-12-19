@@ -13641,7 +13641,9 @@ const INC_COL={'Sopralluogo urgente in Cantiere':'#c0392b','Sopralluogo in Canti
   'Sopralluogo per Asseverazione - MOG':'#16a085','Informazioni':'#7f8c8d','Consulenza Telefonica':'#7f8c8d',
   'Consulenza in sede CPT':'#7f8c8d','Informazioni Rapporto di sopralluogo in cantiere':'#7f8c8d',
   /* le consulenze con uscita create dall'app segreteria (10/09/2026) */
-  'Consulenza in sede Impresa':'#2c7a7b','Consulenza in Cantiere':'#2c7a7b'}
+  'Consulenza in sede Impresa':'#2c7a7b','Consulenza in Cantiere':'#2c7a7b',
+  /* i quesiti girati a un tecnico dall'app segreteria (19/12/2026) */
+  'Quesito tecnico':'#7f8c8d'}
 let _incCache=[]
 let _incErrore=null   // l'ultima lettura degli incarichi è fallita: chi mostra un riepilogo non deve dire «nessuno» (03/10/2026)
 async function loadIncarichi(){
@@ -13739,7 +13741,7 @@ function renderIncarichi(){
         : (rif
           ? '<span style="font-size:11px;color:#c0392b">hai dichiarato di non essere disponibile</span> <a href="#" style="font-size:11px;color:#999" onclick="incAnnullaRifiuto('+r.id+');return false">annulla</a>'
           : acc
-          ? '<span style="font-size:11px;color:#2d7a06">✓ accettato</span> <button class="btn-primary btn-sm" onclick="incNuovaVisita('+r.id+')">➕ Nuova visita</button>'
+          ? '<span style="font-size:11px;color:#2d7a06">✓ accettato</span> '+((window.ConsRapp&&ConsRapp.tipo(r))?'':'<button class="btn-primary btn-sm" onclick="incNuovaVisita('+r.id+')">➕ Nuova visita</button>')
           /* Visita allo stagista (10/09/2026): un tasto solo. Accetta
              l'incarico e apre la visita con allievo, ditta e cantiere gia'
              compilati dall'elenco della Scuola, tutto modificabile. */
@@ -13764,6 +13766,9 @@ function renderIncarichi(){
     } else if(gest){
       head+='<button class="btn-outline btn-sm" onclick="incRiapri('+r.id+')">Riapri</button>'
     }
+    /* Consulenze e quesiti (19/12/2026): il rapporto ha la sua maschera, non il verbale di visita.
+       Il pulsante lo vede chi ha l'incarico; a incarico eseguito resta il collegamento al rapporto. */
+    if(window.ConsRapp&&ConsRapp.tipo(r)) head+=' '+ConsRapp.pulsante(r)
     head+='</div></div>'
     const pct=serie?Math.min(100,Math.round(fatte/prev*100)):0
     const barra=serie?'<div style="margin-top:7px"><div style="height:7px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(fatte>=prev?'#95C22F':'#e7500f')+'"></div></div></div>':''
@@ -14572,6 +14577,8 @@ window.incDiChi=incDiChi
 window.sb=sb; window.S=S; window.toast=toast
 window.loadAutorizzazioni=loadAutorizzazioni; window.annoEdile=annoEdile   // direzione.js (25/09/2026)
 window.SB_URL=SB_URL; window.SB_KEY=SB_KEY
+/* la firma scansionata del tecnico sul rapporto di consulenza (consulenza-rapporto.js, 19/12/2026) */
+window.getFirmaSignedUrl=getFirmaSignedUrl; window.fetchImageBase64=fetchImageBase64
 /* mappa.js («Inizia qui» dai cantieri vicini e dai rientri) riempie il modulo
    con le stesse funzioni che usa l'app: si espongono qui, senza copiarle.
    Chi rinomina una di queste funzioni aggiorna anche questa riga. */
@@ -14598,6 +14605,8 @@ document.addEventListener('input',function(ev){
 </script>
 <!-- relazione di visita allo stagista: apre dalla pagina Incarichi -->
 <script src="stage-relazione.js?v=3"></script>
+<!-- rapporto di consulenza e risposta a quesito: apre dalla pagina Incarichi (19/12/2026) -->
+<script src="consulenza-rapporto.js?v=1"></script>
 <!-- accesso negato al cantiere: il tecnico segnala, la segreteria gestisce -->
 <script src="diniego-accesso.js?v=5"></script>
 <script src="cantieri-critici-coord.js?v=8"></script>
@@ -14651,7 +14660,8 @@ document.addEventListener('input',function(ev){
 <!-- cicli di visita (20/10/2026): proposta alla chiusura del verbale, regola sulla visita del ciclo, Zona Coordinatore; statistiche dei cicli -->
 <script src="cicli-visita.js?v=3"></script>
 <script src="statistiche-cicli.js?v=1"></script>
-<script src="veste-v2.js?v=56"></script>
+<script src="statistiche-consulenze.js?v=1"></script>
+<script src="veste-v2.js?v=57"></script>
 <!-- manuali d’uso: ultima versione pubblicata, dalla edge function manuali -->
 <script src="manuali.js"></script>
 <!-- verbale di sopralluogo in PDF, stile «ciclo con rilievi»: genPDF carica dati e immagini, qui il disegno -->
