@@ -74,6 +74,7 @@
   const fotoB64 = {};      // id → data URL, per miniature e PDF
   let invii = [];          // gli invii fatti (consulenze_rapporti_invii): la rettifica si confronta con l'ultimo
   let riaperti = null;     // incarichi con il rapporto riaperto dalla segreteria (per il pulsante)
+  let storici = new Map(); // incarico → tipo, per i rapporti dello storico: in Access il tipo può mancare o essere doppio
   let riapertiInCorso = false;
 
   /* ── quali incarichi ── */
@@ -84,6 +85,13 @@
     if (t === 'informazioni' || /^consulenza telefonica/.test(t) || /^quesito/.test(t)) return 'quesito';
     return null;
   }
+  /* il tipo dell'incarico: quello di Access, o quello del rapporto dello storico già ricostruito */
+  function tipoIncarico(r) {
+    const t = tipoDa(r);
+    if (t) return t;
+    if (riaperti === null) caricaRiaperti();
+    return storici.get(r?.id) || null;
+  }
   const mio = (r) => !!(r?.tecnico_email && window.S?.user?.email
     && String(r.tecnico_email).toLowerCase() === String(S.user.email).toLowerCase());
 
@@ -91,19 +99,21 @@
   function caricaRiaperti() {
     if (riapertiInCorso || !window.sb) return;
     riapertiInCorso = true;
-    sb.from('consulenze_rapporti').select('incarico_id').eq('stato', 'riaperto').then(({ data, error }) => {
+    sb.from('consulenze_rapporti').select('incarico_id,stato,tipo').in('stato', ['riaperto', 'storico']).then(({ data, error }) => {
       riapertiInCorso = false;
-      if (error) { console.warn('rapporti riaperti non letti:', error.message); riaperti = riaperti || new Set(); return; }
-      const nuovo = new Set((data || []).map((x) => x.incarico_id));
-      const cambiato = !riaperti || nuovo.size !== riaperti.size || [...nuovo].some((x) => !riaperti.has(x));
-      riaperti = nuovo;
-      if (cambiato && nuovo.size && typeof window.renderIncarichi === 'function') window.renderIncarichi();
+      if (error) { console.warn('rapporti riaperti e storici non letti:', error.message); riaperti = riaperti || new Set(); return; }
+      const nuovo = new Set((data || []).filter((x) => x.stato === 'riaperto').map((x) => x.incarico_id));
+      const sto = new Map((data || []).filter((x) => x.stato === 'storico').map((x) => [x.incarico_id, x.tipo]));
+      const cambiato = !riaperti || nuovo.size !== riaperti.size || [...nuovo].some((x) => !riaperti.has(x))
+        || sto.size !== storici.size || [...sto.keys()].some((x) => !storici.has(x));
+      riaperti = nuovo; storici = sto;
+      if (cambiato && (nuovo.size || sto.size) && typeof window.renderIncarichi === 'function') window.renderIncarichi();
     });
   }
 
   /* il pulsante nella scheda dell'incarico (index.html, renderIncarichi) */
   function pulsante(r) {
-    const t = tipoDa(r);
+    const t = tipoIncarico(r);
     if (!t) return '';
     if (riaperti === null) caricaRiaperti();
     if (r.stato !== 'aperto' && riaperti?.has(r.id) && (mio(r) || window.__isSegreteria)) {
@@ -296,6 +306,11 @@
     if (!i) { toast('Incarico non trovato', 'err'); return; }
     inc = i;
     tipo = tipoDa(i);
+    if (!tipo) {   // lo storico può avere in Access un tipo vuoto o doppio: vale quello del rapporto
+      const { data: rx, error: eX } = await sb.from('consulenze_rapporti').select('tipo').eq('incarico_id', incaricoId).maybeSingle();
+      if (eX) { toast('Non sono riuscito a leggere il rapporto: ' + eX.message, 'err'); return; }
+      tipo = rx?.tipo || null;
+    }
     if (!tipo) { toast('Questo incarico non è una consulenza', 'warn'); return; }
 
     const [rV, rR, rT, rD] = await Promise.all([
@@ -307,12 +322,18 @@
     /* una lettura fallita non è un «non c'è»: aprire vuoto farebbe nascere un secondo rapporto */
     const err = rV.error || rR.error || rT.error;
     if (err) { toast('Non sono riuscito a leggere i dati della consulenza (' + err.message + '): riprova tra poco.', 'err'); return; }
-    if (!rT.data) { toast('Il tecnico di questo incarico non ha una scheda nel gestionale', 'err'); return; }
+    let tecRiga = rT.data;
+    if (!tecRiga && rR.data?.tecnico_id) {   // incarichi vecchi senza e-mail del tecnico: vale il tecnico del rapporto
+      const { data: tx, error: eT } = await sb.from('tecnici').select('tecnico_id,tecnico_nome,tecnico_cognome,titolo,firma_url,email').eq('tecnico_id', rR.data.tecnico_id).maybeSingle();
+      if (eT) { toast('Non sono riuscito a leggere il tecnico: ' + eT.message, 'err'); return; }
+      tecRiga = tx;
+    }
+    if (!tecRiga) { toast('Il tecnico di questo incarico non ha una scheda nel gestionale', 'err'); return; }
     if (rD.error) console.warn('consulenza_dati_richiesta:', rD.error);
     voci = { argomento: [], documento: [], ruolo: [] };
     (rV.data || []).forEach((v) => voci[v.gruppo]?.push(v));
     rap = rR.data || null;
-    tec = rT.data;
+    tec = tecRiga;
     richiesta = rD.data || null;
 
     allegati = []; invii = [];
@@ -1113,5 +1134,5 @@
     logoImg.src = 'logo_formedil.png';
   });
 
-  window.ConsRapp = { apri, pulsante, tipo: tipoDa, mio, nomeFile, pdf: pdfRapporto, datiStampati, confronta };
+  window.ConsRapp = { apri, pulsante, tipo: tipoIncarico, mio, nomeFile, pdf: pdfRapporto, datiStampati, confronta };
 })();

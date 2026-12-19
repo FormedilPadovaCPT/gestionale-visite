@@ -85,6 +85,9 @@ assert.ok(/if old\.stato = 'storico' then\s+raise exception/.test(sqlSto), "lo s
 assert.ok(/cr\.stato in \('definitivo', 'storico'\)/.test(sqlSto), 'le statistiche contano lo storico');
 assert.ok(/const sola = def \|\| storico;/.test(js) && /el\.disabled = sola;/.test(js) && /\$\('cr-invia'\)\.hidden = sola;/.test(js), 'maschera in sola lettura');
 assert.ok(/\$\('cr-pdf'\)\.hidden = storico;/.test(js), 'nessun PDF nuovo per lo storico');
+assert.ok(/\.in\('stato', \['riaperto', 'storico'\]\)/.test(js) && /return storici\.get\(r\?\.id\) \|\| null;/.test(js), 'lo storico con tipo Access vuoto o doppio si riconosce dal rapporto');
+assert.ok(/\.eq\('tecnico_id', rR\.data\.tecnico_id\)/.test(js), "senza e-mail del tecnico vale il tecnico del rapporto");
+assert.strictEqual(C.tipo({ id: 1, tipo_richiesta: 'Consulenza Telefonica; Informazioni' }), null, 'un tipo doppio senza rapporto storico non è una consulenza');
 
 /* ── il database ── */
 assert.ok(/constraint consulenze_rapporti_numero_unico unique \(esercizio, numero\)/.test(sql), 'un numero per esercizio');
