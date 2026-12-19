@@ -141,6 +141,8 @@
       #modal-cons-rapp .cr-ris{border:1px solid #e6e6e6;border-radius:6px;background:#fff;max-height:180px;overflow:auto}
       #modal-cons-rapp .cr-ris button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #f0f0f0;background:#fff;padding:7px 9px;font-size:12.5px;cursor:pointer}
       #modal-cons-rapp .cr-ris button:hover{background:#fff1e8}
+      #modal-cons-rapp .cr-sto{background:#f2f3f5;border:1px solid #565c66;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#2c2f35;margin-bottom:8px}
+      #modal-cons-rapp .cr-sto ul{margin:4px 0 0 18px;padding:0}
       #modal-cons-rapp .cr-def{background:#eef7dd;border:1px solid #95C22F;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#456b12;margin-bottom:8px}
       #modal-cons-rapp .cr-riap{background:#fff4e5;border:1px solid #e7500f;border-radius:6px;padding:8px 10px;font-size:12.5px;color:#7a3a00;margin-bottom:8px}
       #modal-cons-rapp .cr-alle{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:8px}
@@ -161,6 +163,7 @@
     box.innerHTML = `
   <div class="modal-box" style="max-width:720px">
     <h3 id="cr-titolo">Consulenza</h3>
+    <div id="cr-sto"></div>
     <div id="cr-def"></div>
     <div id="cr-riap"></div>
     <div id="cr-info" style="font-size:12px;color:#555;background:#f7f7f7;border-radius:6px;padding:8px 10px;margin-bottom:6px"></div>
@@ -353,8 +356,10 @@
 
   function riempi() {
     const r = rap || {};
+    const storico = r.stato === 'storico';
     const def = r.stato === 'definitivo';
     const riap = r.stato === 'riaperto';
+    const sola = def || storico;   // sola lettura: il database rifiuterebbe comunque
     $('cr-titolo').textContent = tipo === 'quesito' ? '✍️ Risposta a quesito' : '📝 Rapporto di consulenza';
     document.querySelectorAll('#modal-cons-rapp .cr-solo-inc').forEach((el) => { el.style.display = tipo === 'incontro' ? '' : 'none'; });
     document.querySelectorAll('#modal-cons-rapp .cr-solo-que').forEach((el) => { el.style.display = tipo === 'quesito' ? '' : 'none'; });
@@ -380,6 +385,15 @@
         + ', definitiva dal ' + dIt(r.definitivo_il)
         + (r.inviato_il ? ' · inviata il ' + dIt(r.inviato_il) + ' a ' + esc_((r.inviato_a || []).join(', ')) : ' · <strong style="color:#c0392b">non ancora inviata</strong>')
         + (r.pdf_drive_url ? ' · <a href="' + esc_(r.pdf_drive_url) + '" target="_blank" rel="noopener">apri il PDF archiviato</a>' : '') + storia + '</div>'
+      : '';
+    /* lo storico: consulenze fatte prima del rapporto del gestionale, ricostruite dai documenti.
+       Non hanno numero (non l'hanno mai avuto) e non si toccano dall'app. */
+    $('cr-sto').innerHTML = storico
+      ? '<div class="cr-sto"><strong>🗂️ Consulenza dello storico</strong>, ricostruita dai documenti: non ha un numero di consulenza e non si modifica.'
+        + (r.storico_fonte ? '<div style="margin-top:4px">' + esc_(r.storico_fonte) + '</div>' : '')
+        + ((r.storico_documenti || []).length ? '<div style="margin-top:4px">Documenti nel vault:<ul>' + r.storico_documenti.map((d) => '<li>' + esc_(d) + '</li>').join('') + '</ul></div>' : '')
+        + (r.inviato_il ? '<div style="margin-top:4px">Inviata il ' + dIt(r.inviato_il) + ' a ' + esc_((r.inviato_a || []).join(', ')) + '</div>' : '')
+        + '</div>'
       : '';
     $('cr-riap').innerHTML = riap
       ? '<div class="cr-riap"><strong>↩️ Consulenza n. ' + esc_(r.numero + '/' + r.esercizio) + ' riaperta dalla segreteria</strong> il ' + dIt(r.riaperto_il)
@@ -409,18 +423,19 @@
     documenti = Array.isArray(r.documenti) ? [...r.documenti] : [];
     norme = Array.isArray(r.norme) ? r.norme.map((n) => ({ ...n })) : [];
     $('cr-cerca').value = ''; $('cr-ris').hidden = true;
-    disegnaChips(); disegnaPersone(); disegnaNorme(); disegnaAllegati(def); mostraDurata();
+    disegnaChips(); disegnaPersone(); disegnaNorme(); disegnaAllegati(sola); mostraDurata();
 
     /* definitivo = solo lettura: il database lo rifiuterebbe comunque */
     document.querySelectorAll('#modal-cons-rapp input, #modal-cons-rapp select, #modal-cons-rapp textarea, #modal-cons-rapp .cr-chip, #cr-pers-add, #cr-norma-add')
-      .forEach((el) => { el.disabled = def; });
-    $('cr-foto-add').hidden = def; $('cr-doc-add').hidden = def;
-    $('cr-salva').hidden = def;
-    $('cr-invia').hidden = def;
+      .forEach((el) => { el.disabled = sola; });
+    $('cr-foto-add').hidden = sola; $('cr-doc-add').hidden = sola;
+    $('cr-salva').hidden = sola;
+    $('cr-invia').hidden = sola;
     $('cr-invia').textContent = riap ? '✅ Definitivo e invia la rettifica' : '✅ Definitivo e invia';
     $('cr-riapri').hidden = !(def && window.__isSegreteria);
     $('cr-reinvia').hidden = !(def && !r.inviato_il && mio(inc));
     $('cr-pdf').textContent = def ? '📄 Scarica il PDF' : 'Anteprima PDF';
+    $('cr-pdf').hidden = storico;   // il documento vero è quello dello storico (la mail, la lettera): un PDF nuovo sarebbe un falso
   }
 
   function minutiIncontro() {

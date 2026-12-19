@@ -12,8 +12,10 @@
      tecnico: la pagina la vedono anche Presidenza e Consiglio.
    - C.E.I.V. = impresa iscritta secondo la lista della Cassa (attiva o
      sospesa). Le consulenze senza impresa in anagrafica non si contano.
-   - Lo storico in Access (dal 2013, argomento a testo libero) non è
-     qui: i rapporti partono dal 19/12/2026, e la pagina lo dice.
+   - Contano anche le consulenze dello STORICO (stato «storico»),
+     ricostruite dai documenti senza numero: la pagina dice quante
+     sono, quante non hanno l'argomento e quanti incontri non hanno
+     la durata, perché lì il dato manca e non è zero.
    - Se la lettura non riesce si scrive «non sono riuscito a leggere»,
      mai zero.
    ============================================================ */
@@ -39,17 +41,20 @@
 
   function costruisci(d, per) {
     const testa = '<p class="cic-periodo">' + esc(per.nome.charAt(0).toUpperCase() + per.nome.slice(1))
-      + ' · rapporti definitivi (data del rapporto) · <b>vale solo il filtro Esercizio</b> · nessun numero è per singolo tecnico.</p>';
+      + ' · rapporti definitivi e dello storico (data del rapporto) · <b>vale solo il filtro Esercizio</b> · nessun numero è per singolo tecnico.</p>';
     if (!d.totale) {
-      return testa + '<p class="cic-nota">Nessun rapporto di consulenza definitivo nel periodo scelto. I rapporti si scrivono nel gestionale dal 19/12/2026'
-        + (d.dal ? ' (il primo è del ' + esc(dIt(d.dal)) + ')' : '') + "; lo storico dal 2013 sta nell'archivio Access, con l'argomento scritto a testo.</p>";
+      return testa + '<p class="cic-nota">Nessun rapporto di consulenza nel periodo scelto. I rapporti si scrivono nel gestionale dal 19/12/2026'
+        + (d.dal ? '; il più vecchio, contando lo storico, è del ' + esc(dIt(d.dal)) : '') + '.</p>';
     }
     const kpi = '<div class="cic-kpi">'
       + '<div><b>' + d.totale + '</b><span>consulenze nel periodo</span></div>'
       + '<div><b>' + d.incontri + ' · ' + d.quesiti + '</b><span>con incontro · quesiti</span></div>'
       + '<div><b>' + ore(d.minuti_incontro) + ' h</b><span>ore di incontro</span></div>'
       + '<div><b>' + quota(d.ceiv, d.totale) + '</b><span>a imprese C.E.I.V. (' + d.ceiv + ' su ' + d.totale + ')</span></div>'
-      + '</div>';
+      + '</div>'
+      + (+d.storici ? '<p class="cic-nota">Di cui <b>' + d.storici + '</b> dallo storico, ricostruite dai documenti'
+        + (+d.storici_senza_argomento ? ' (' + d.storici_senza_argomento + ' senza argomento: non contano nelle barre)' : '') + '.'
+        + (+d.incontri_senza_durata ? ' ' + d.incontri_senza_durata + (d.incontri_senza_durata == 1 ? ' incontro non ha' : ' incontri non hanno') + ' la durata scritta: le ore sono quelle documentate.' : '') + '</p>' : '');
     const args = (d.per_argomento || []).map((a) => [a.descrizione, +a.n]);
     const maxA = Math.max(1, ...args.map((a) => a[1]));
     const luoghi = Object.entries(d.per_luogo || {}).map(([k, n]) => [LUOGHI[k] || k, +n]).sort((a, b) => b[1] - a[1]);

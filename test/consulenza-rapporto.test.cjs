@@ -67,11 +67,24 @@ assert.ok(/\['consulenze', '💬 Consulenze', \['Consulenze'\]\]/.test(veste) &&
 assert.ok(/sb\.rpc\('dash_consulenze'/.test(stat) && /Non sono riuscito a leggere le statistiche delle consulenze/.test(stat), 'un errore non diventa zero');
 const sctx = { document: { getElementById: () => null } }; sctx.window = sctx; vm.createContext(sctx); vm.runInContext(stat, sctx);
 const vuota = sctx.statConsulenze.costruisci({ totale: 0 }, sctx.statConsulenze.periodo('2026/2027'));
-assert.ok(/Nessun rapporto di consulenza definitivo/.test(vuota));
+assert.ok(/Nessun rapporto di consulenza nel periodo/.test(vuota));
 const piena = sctx.statConsulenze.costruisci({ totale: 4, incontri: 3, quesiti: 1, minuti_incontro: 270, con_impresa: 4, ceiv: 2,
   seguito_formazione: 1, seguito_sopralluogo: 0, seguito_incontro: 0, per_argomento: [{ descrizione: 'DVR <b>', n: 3 }], per_luogo: { cantiere: 3 } }, sctx.statConsulenze.periodo(''));
 assert.ok(/4,5 h/.test(piena) && /50%/.test(piena) && /DVR &lt;b&gt;/.test(piena), 'ore, quota C.E.I.V. e testi protetti');
 assert.ok(!/tecnico_id|per_tecnico/.test(stat), 'nessun numero per singolo tecnico');
+const conStorico = sctx.statConsulenze.costruisci({ totale: 3, storici: 2, storici_senza_argomento: 1, incontri_senza_durata: 1, incontri: 2, quesiti: 1,
+  minuti_incontro: 60, ceiv: 0, per_argomento: [], per_luogo: {} }, sctx.statConsulenze.periodo(''));
+assert.ok(/<b>2<\/b> dallo storico/.test(conStorico) && /1 senza argomento/.test(conStorico) && /1 incontro non ha la durata/.test(conStorico),
+  'lo storico si dichiara: quanti sono e quali dati mancano');
+assert.ok(!/dallo storico/.test(piena), 'senza storico la nota non compare');
+
+/* ── lo storico: senza numero, in sola lettura, niente PDF nuovo ── */
+const sqlSto = leggi('supabase/sql/2026_12_19_consulenze_storico.sql');
+assert.ok(/check \(stato <> 'storico' or numero is null\)/.test(sqlSto), 'lo storico non prende un numero');
+assert.ok(/if old\.stato = 'storico' then\s+raise exception/.test(sqlSto), "lo storico non si modifica dall'app");
+assert.ok(/cr\.stato in \('definitivo', 'storico'\)/.test(sqlSto), 'le statistiche contano lo storico');
+assert.ok(/const sola = def \|\| storico;/.test(js) && /el\.disabled = sola;/.test(js) && /\$\('cr-invia'\)\.hidden = sola;/.test(js), 'maschera in sola lettura');
+assert.ok(/\$\('cr-pdf'\)\.hidden = storico;/.test(js), 'nessun PDF nuovo per lo storico');
 
 /* ── il database ── */
 assert.ok(/constraint consulenze_rapporti_numero_unico unique \(esercizio, numero\)/.test(sql), 'un numero per esercizio');
