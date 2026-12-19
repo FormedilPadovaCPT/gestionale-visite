@@ -413,6 +413,7 @@
       ? '<div class="cr-sto"><strong>🗂️ Consulenza dello storico</strong>, ricostruita dai documenti: non ha un numero di consulenza e non si modifica.'
         + (r.storico_fonte ? '<div style="margin-top:4px">' + esc_(r.storico_fonte) + '</div>' : '')
         + ((r.storico_documenti || []).length ? '<div style="margin-top:4px">Documenti nel vault:<ul>' + r.storico_documenti.map((d) => '<li>' + esc_(d) + '</li>').join('') + '</ul></div>' : '')
+        + (r.durata_min && !r.ora_inizio ? '<div style="margin-top:4px">Durata: ' + oreTesto(r.durata_min) + ' (orari non documentati)</div>' : '')
         + (r.inviato_il ? '<div style="margin-top:4px">Inviata il ' + dIt(r.inviato_il) + ' a ' + esc_((r.inviato_a || []).join(', ')) + '</div>' : '')
         + '</div>'
       : '';
