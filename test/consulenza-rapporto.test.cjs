@@ -66,17 +66,32 @@ for (const f of ['consulenza-rapporto.js', 'statistiche-consulenze.js']) {
 assert.ok(/\['consulenze', '💬 Consulenze', \['Consulenze'\]\]/.test(veste) && /consulenze: \(\) => window\.statConsulenze/.test(veste));
 assert.ok(/sb\.rpc\('dash_consulenze'/.test(stat) && /Non sono riuscito a leggere le statistiche delle consulenze/.test(stat), 'un errore non diventa zero');
 const sctx = { document: { getElementById: () => null } }; sctx.window = sctx; vm.createContext(sctx); vm.runInContext(stat, sctx);
-const vuota = sctx.statConsulenze.costruisci({ totale: 0 }, sctx.statConsulenze.periodo('2026/2027'));
-assert.ok(/Nessun rapporto di consulenza nel periodo/.test(vuota));
-const piena = sctx.statConsulenze.costruisci({ totale: 4, incontri: 3, quesiti: 1, minuti_incontro: 270, con_impresa: 4, ceiv: 2,
-  seguito_formazione: 1, seguito_sopralluogo: 0, seguito_incontro: 0, per_argomento: [{ descrizione: 'DVR <b>', n: 3 }], per_luogo: { cantiere: 3 } }, sctx.statConsulenze.periodo(''));
-assert.ok(/4,5 h/.test(piena) && /50%/.test(piena) && /DVR &lt;b&gt;/.test(piena), 'ore, quota C.E.I.V. e testi protetti');
-assert.ok(!/tecnico_id|per_tecnico/.test(stat), 'nessun numero per singolo tecnico');
-const conStorico = sctx.statConsulenze.costruisci({ totale: 3, storici: 2, storici_senza_argomento: 1, incontri_senza_durata: 1, incontri: 2, quesiti: 1,
-  minuti_incontro: 60, ceiv: 0, per_argomento: [], per_luogo: {} }, sctx.statConsulenze.periodo(''));
-assert.ok(/<b>2<\/b> dallo storico/.test(conStorico) && /1 senza argomento/.test(conStorico) && /1 incontro non ha la durata/.test(conStorico),
-  'lo storico si dichiara: quanti sono e quali dati mancano');
-assert.ok(!/dallo storico/.test(piena), 'senza storico la nota non compare');
+/* (22/12/2026, chiesto dall'utente) la pagina conta tutte le richieste, non solo le 31 col rapporto */
+const SC = sctx.statConsulenze, es2627 = SC.periodo('2026/2027');
+const anni = [{ es: 2019, n: 87, covid: 62, scritta: 29 }, { es: 2022, n: 17, covid: 1, scritta: 11 }];
+const vuota = SC.costruisci({ totale: 0, andamento: anni }, es2627);
+assert.ok(/non è registrata nessuna richiesta/.test(vuota) && /2019\/20/.test(vuota), "un esercizio vuoto lo dice, e l'andamento resta");
+const piena = SC.costruisci({ totale: 40, covid: 10, imprese: 20, con_impresa: 30, ceiv: 15, dal: '2013-06-27', andamento: anni,
+  per_esito: { scritta: 20, telefono: 6, incontro: 4, non_documentato: 10 }, per_chi: { tecnici: 25, segreteria: 15 },
+  per_tipo: { informazioni: 40 }, per_argomento: [{ codice: 'dvr', descrizione: 'DVR <b>', n: 3 }], rapporti: { n: 0 } }, SC.periodo(''));
+assert.ok(/<b>30<\/b> hanno una risposta agli atti \(75%\)/.test(piena), 'risposte = scritte, telefono e incontri');
+assert.ok(/<b>15<\/b> su 30 \(50%\)/.test(piena) && /10 richieste non hanno un'impresa in anagrafica/.test(piena), "la quota C.E.I.V. è sulle sole richieste con l'impresa");
+assert.ok(/DVR &lt;b&gt;/.test(piena), 'testi protetti');
+assert.ok(/«Esito non scritto» non vuol dire che non si sia risposto/.test(piena), 'il dato che manca non diventa «non risposto»');
+assert.deepStrictEqual(Array.from(SC.esercizi(anni), (r) => r.es + ':' + r.n), ['2019:87', '2020:0', '2021:0', '2022:17'], 'un esercizio senza richieste non sparisce dal grafico');
+const riga0 = piena.split('<tr>').find((r) => />Consulenza nella nostra sede</.test(r));
+assert.ok(riga0 && !/<i /.test(riga0), 'lo zero non ha una barra');
+const una = SC.costruisci({ totale: 1, imprese: 1, con_impresa: 1, ceiv: 1, andamento: [], per_esito: { incontro: 1 }, rapporti: { n: 1, incontri: 1, minuti: 270 } }, es2627);
+assert.ok(/<b>1<\/b> richiesta da <b>1<\/b> impresa/.test(una) && /<b>4,5<\/b> ore/.test(una) && !/1 richieste|1 imprese|\(100%\)|cons-p">\d/.test(una), 'il singolare, e niente percentuali su numeri piccoli');
+assert.ok(!/tecnico_id|per_tecnico|tecnico_nome/.test(stat), 'nessun numero per singolo tecnico');
+assert.ok(/classList\.add\('cons-aperta'\)/.test(stat) && /classList\.remove\('cons-aperta'\)/.test(stat), 'i filtri che qui non valgono si nascondono, e poi tornano');
+const sqlTutte = leggi('supabase/sql/2026_12_22c_dash_consulenze_tutte_le_richieste.sql');
+assert.ok(/not \(public\.is_personale\(\) or public\.is_viewer\(\)\) then return null/.test(sqlTutte) && /revoke all on function public\.dash_consulenze\(date, date\) from public, anon/.test(sqlTutte), 'solo personale e Consiglio');
+assert.ok(/from public\.s_consulenze c where c\.incarico_id is null/.test(sqlTutte), 'la pratica con incarico si conta una volta sola');
+assert.ok(/stato in \('Attiva', 'Sospesa'\)/.test(sqlTutte) && !/'per_tecnico'/.test(sqlTutte));
+{ const visti = new Set(), blocco = sqlTutte.slice(sqlTutte.indexOf('(incarico_id, esito)'), sqlTutte.indexOf('v(esito, numeri)'));
+  const n = blocco.match(/\b\d+\b/g); n.forEach((x) => { assert.ok(!visti.has(x), 'letto due volte: ' + x); visti.add(x); });
+  assert.strictEqual(visti.size, 321, 'una lettura per ogni richiesta storica senza rapporto'); }
 
 /* ── lo storico: senza numero, in sola lettura, niente PDF nuovo ── */
 const sqlSto = leggi('supabase/sql/2026_12_19_consulenze_storico.sql');
