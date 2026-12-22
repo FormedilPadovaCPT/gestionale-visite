@@ -26,6 +26,8 @@
      su due colonne, tabelle strette con barrette per le percentuali,
      legenda in una riga; le sospese passano a sezione 5, il territorio,
      che è la tabella più larga, chiude a tutta larghezza.
+   - (22/12/2026, chiesto dalla segreteria) sezione 3 «Cantieri per importo lavori, opera e
+     committente», coi nomi degli enti pubblici; dei privati solo i totali.
    ============================================================ */
 (function () {
   'use strict';
@@ -67,6 +69,56 @@
   /* una sezione: riquadro con numero, titolo, contenuto e una nota breve in fondo; «largo» = a tutta larghezza */
   const sezione = (n, titolo, corpo, nota, largo) => '<section class="com-sez' + (largo ? ' com-largo' : '') + '"><h4><span>' + n + '</span>' + titolo + '</h4>'
     + corpo + (nota ? '<p class="com-nota">' + nota + '</p>' : '') + '</section>';
+
+  /* ── 22/12/2026, chiesto dalla segreteria: cantieri per importo lavori, opera e committente ──
+     Importo, opera e committente sono quelli della scheda del cantiere; ogni lotto è un cantiere.
+     Degli enti pubblici si dice il nome, dei committenti privati mai: il database non lo manda. */
+  const FASCE = { 1: 'fino a 250.000 €', 2: '250.001 – 500.000 €', 3: '500.001 – 1.000.000 €', 4: '1.000.001 – 1.500.000 €', 5: '1.500.001 – 2.500.000 €', 6: '2.500.001 – 3.500.000 €', 7: '3.500.001 – 5.000.000 €', 8: '5.000.001 – 10.000.000 €', 9: '10.000.001 – 15.000.000 €', 10: 'oltre 15.000.000 €' };
+  const OPERE = { 1: 'industriale', 2: 'civile', 3: 'commerciale', 4: 'ospedaliera', 5: 'stradale', 6: 'rurale', 7: 'funeraria', 8: 'scolastica', 9: 'ferroviaria', 10: 'marittima', 11: 'fluviale', 12: 'sportiva', 13: 'carceraria', 14: 'campi eolici', 15: 'fotovoltaica', 16: 'altro' };
+  /* «1 stradale, 8 stradali»: civile → civili, scolastica → scolastiche, sportiva → sportive */
+  const opera = (k, n) => k === 'altro' ? 'di altro tipo' : n === 1 || k === 'campi eolici' || k === 'non indicata' ? k : k.replace(/ca$/, 'che').replace(/a$/, 'e').replace(/le$/, 'li');
+  const ENTI_IN_VISTA = 10;
+  /* «COMUNE DI SAN GIORGIO DELLE PERTICHE» → «Comune di San Giorgio delle Pertiche»; la forma giuridica non serve */
+  function nomeEnte(n) {
+    n = String(n || '').trim().replace(/\s*\b(S\.?P\.?A\.?|S\.?R\.?L\.?)(?=\s|$)/gi, '').trim();
+    if (/^acegas/i.test(n)) return 'AcegasApsAmga';
+    if (n !== n.toUpperCase()) return n;
+    const piccole = ['di', 'del', 'della', 'delle', 'dei', 'degli', 'in', 'sul', 'per'];
+    return n.toLowerCase().replace(/[^\s"'(-]+/g, (w, i) => (i && piccole.includes(w)) ? w : /^(aps|ap|rfi|anas|craup)$/.test(w) || /^([a-z]\.)+$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))
+      .replace(/Universita'/, 'Università');
+  }
+  function sezioneImporti(d) {
+    const titolo = 'Cantieri per importo lavori, opera e committente';
+    if (!Array.isArray(d.importi) || !Array.isArray(d.enti)) return sezione(3, titolo, '<p class="com-errore">⚠ Non sono riuscito a leggere importi, opere ed enti: questi dati non sono arrivati dal database.</p>', '', true);
+    const imp = d.importi, enti = d.enti;
+    const di = (f, c) => imp.filter((r) => (f === undefined || (r.imp == null ? null : +r.imp) === f) && (!c || r.ct === c));
+    const max = Math.max(1, ...Object.keys(FASCE).concat([null]).map((f) => ['pubblico', 'privato'].map((c) => somma(di(f === null ? null : +f, c), 'cantieri'))).flat());
+    const opere = (righe) => {
+      const m = {}; righe.forEach((r) => { const k = OPERE[r.ope] || 'non indicata'; m[k] = (m[k] || 0) + (+r.cantieri || 0); });
+      const l = Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'it'));
+      return l.length ? l.map(([k, n], i) => (i ? '' : '<b>') + num(n) + ' ' + esc(opera(k, n)) + (i ? '' : '</b>')).join(', ') : '—';
+    };
+    const barra = (n, tipo) => '<div class="com-b' + (tipo ? ' com-b-' + tipo : '') + '"><i style="width:' + (n ? Math.max(1.5, Math.round(n / max * 1000) / 10) : 0) + '%"></i><span>' + num(n) + '</span></div>';
+    const fasce = Object.keys(FASCE).map(Number).concat([null]).map((f) => ({ nome: f === null ? 'Importo non indicato' : FASCE[f], pub: di(f, 'pubblico'), pri: di(f, 'privato'), nn: di(f, 'non_indicato') }))
+      .filter((x) => x.pub.length || x.pri.length);
+    const cp = somma(di(undefined, 'pubblico'), 'cantieri'), cr = somma(di(undefined, 'privato'), 'cantieri'), cn = somma(di(undefined, 'non_indicato'), 'cantieri');
+    const vp = somma(di(undefined, 'pubblico'), 'visite'), vr = somma(di(undefined, 'privato'), 'visite');
+    const T = cp + cr + cn;
+    let h = '<p class="com-riass"><b>' + num(T) + '</b> cantieri visitati: <span class="com-q com-q-pub"></span><b>' + num(cp) + ' pubblici</b> (' + (quota(cp, T) || '—') + ', ' + num(vp) + ' visite) e <span class="com-q com-q-pri"></span><b>' + num(cr) + ' privati</b> (' + (quota(cr, T) || '—') + ', ' + num(vr) + ' visite)' + (cn ? ', ' + num(cn) + ' con committente non indicato' : '') + '.</p>';
+    h += '<div class="com-tab-box"><table class="com-tab com-imp"><thead><tr><th>Importo lavori</th><th>Cantieri</th><th>Opere dei pubblici</th><th>Opere dei privati</th></tr></thead><tbody>'
+      + fasce.map((x) => '<tr><td>' + x.nome + '</td><td>' + barra(somma(x.pub, 'cantieri')) + barra(somma(x.pri, 'cantieri'), 'pri') + '</td><td data-t="Pubblici">' + opere(x.pub) + '</td><td data-t="Privati">' + opere(x.pri) + '</td></tr>').join('')
+      + '<tr class="com-tot"><td>Totale</td><td>' + num(cp) + ' pubblici, ' + num(cr) + ' privati</td><td data-t="Pubblici">' + opere(di(undefined, 'pubblico')) + '</td><td data-t="Privati">' + opere(di(undefined, 'privato')) + '</td></tr></tbody></table></div>';
+    if (enti.length) {
+      const rigaE = (r) => ({ celle: [esc(nomeEnte(r.nome)), num(r.cantieri), num(r.visite), quota(r.cantieri, cp) || '—'] });
+      const te = ['Ente pubblico', 'Cantieri', 'Visite', '% dei pubblici'];
+      const resto = enti.slice(ENTI_IN_VISTA);
+      h += '<h5 class="com-h5">Chi sono i committenti pubblici: ' + num(enti.length) + (enti.length === 1 ? ' ente' : ' enti') + '</h5>' + tabella(te, enti.slice(0, ENTI_IN_VISTA).map(rigaE))
+        + (resto.length ? '<details class="com-comuni"><summary>' + (resto.length === 1 ? "L'altro ente" : 'Gli altri ' + num(resto.length) + ' enti') + ' (' + num(somma(resto, 'cantieri')) + ' cantieri)</summary>' + tabella(te, resto.map(rigaE)) + '</details>' : '');
+    }
+    const primo = enti[0];
+    return sezione(3, titolo, h, 'Importo, opera e committente dalla scheda del cantiere. <b>Ogni lotto conta come un cantiere</b>, quindi le grandi opere a lotti (tram, strade) pesano più volte'
+      + (primo && cp && +primo.cantieri >= SOGLIA_PICCOLO ? ': «' + esc(nomeEnte(primo.nome)) + '» da solo fa ' + num(primo.cantieri) + ' dei ' + num(cp) + ' cantieri pubblici' : '') + '. Dei committenti privati ci sono solo i totali.', true);
+  }
 
   /* ── Tutto il contenuto, dai dati di dash_commissione ── */
   function costruisci(d, per, comuni) {
@@ -118,17 +170,20 @@
       ruo.map((r) => ({ celle: [esc(RUOLI[r.ruolo] || maiusc(r.ruolo)), num(r.visite), num(r.nc), perc(r.nc, r.visite), num(r.ncg), perc(r.rischio, r.visite, 'r')] }))),
       "Ruolo dell'impresa principale. Con subappaltatrici fra le presenti: " + (quota(sSi.nc, sSi.visite) || '—') + ' di visite con NC (' + num(sSi.visite) + ' visite); senza: ' + (quota(sNo.nc, sNo.visite) || '—') + ' (' + num(sNo.visite) + ').');
 
+    // importo lavori, opera e committente (22/12/2026), a tutta larghezza
+    h += sezioneImporti(d);
+
     // 4. imprese C.E.I.V. e servizi
     const c = (g, ce) => cei.find((r) => r.g === g && !!r.ceiv === ce) || { imprese: 0, visite: 0 };
     const rCei = [['servizi', 'Servizi su richiesta', 'com-capo'], ['serie', 'visite in serie', 'com-sotto'], ['richiesta', 'su richiesta', 'com-sotto'], ['consulenze', 'consulenze con attestazione', 'com-sotto'], ['altre', 'Tutte le altre visite', 'com-capo']]
       .map(([g, nome, cls]) => ({ cls, celle: [nome, num(c(g, true).imprese), num(c(g, true).visite), num(c(g, false).imprese), num(c(g, false).visite)] }));
     const fo = d.cassa_foto || {};
     const tutteCeiv = c('tutte', true).imprese, servCeiv = c('servizi', true).imprese;
-    h += sezione(3, 'Imprese C.E.I.V. e servizi', tabella(['', 'Imprese C.E.I.V.', 'Visite', 'Non iscritte', 'Visite'], rCei),
+    h += sezione(4, 'Imprese C.E.I.V. e servizi', tabella(['', 'Imprese C.E.I.V.', 'Visite', 'Non iscritte', 'Visite'], rCei),
       'Imprese C.E.I.V. visitate: <b>' + num(tutteCeiv) + '</b>, di cui ' + num(servCeiv) + (tutteCeiv && servCeiv ? ' (' + quota(servCeiv, tutteCeiv) + ')' : '') + ' con un servizio. C.E.I.V. = attiva o sospesa nella foto del verbale (alla data della visita per ' + num(fo.alla_data_visita) + ' visite, stato attuale fotografato per ' + num(fo.stato_attuale) + (+fo.senza_foto ? ', stato di oggi per ' + num(fo.senza_foto) + ' senza foto' : '') + "). Un'impresa può stare in più righe.");
 
     // 5. sospese: solo conteggi
-    h += sezione(4, 'Imprese sospese in Cassa Edile',
+    h += sezione(5, 'Imprese sospese in Cassa Edile',
       "<div class=\"com-mini\"><div><b>" + num(so.principali_visite) + "</b><span>visite rivolte a un'impresa sospesa, a <em>" + num(so.principali_imprese) + '</em> imprese</span></div>'
       + "<div><b>" + num(so.tutte_visite) + "</b><span>visite con almeno un'impresa sospesa fra tutte le presenti: <em>" + num(so.tutte_imprese) + '</em> imprese</span></div></div>',
       "«Sospesa»: iscrizione alla Cassa sospesa, di solito per un'irregolarità nei versamenti; l'impresa però lavora. Solo conteggi: l'elenco qui non si mostra. Stato dalla foto del verbale.");
@@ -143,7 +198,7 @@
           num(r.visite), '<span class="com-p com-p-q"><i><b style="width:' + Math.round((+r.visite || 0) / T * 100) + '%"></b></i>' + (quota(r.visite, T) || '—') + '</span>', num(r.cantieri),
           spec ? num(r.comuni_toccati) : num(r.comuni_toccati) + ' su ' + num(r.comuni_area), perc(r.nc, r.visite), perc(r.rischio, r.visite, 'r')] };
     });
-    h += sezione(5, 'Le visite sul territorio', tabella(['Area', 'Visite', 'Quota', 'Cantieri', 'Comuni toccati', '% NC', '% rischio'], rAree)
+    h += sezione(6, 'Le visite sul territorio', tabella(['Area', 'Visite', 'Quota', 'Cantieri', 'Comuni toccati', '% NC', '% rischio'], rAree)
       + (aree.some((r) => r.area_id === 'non_assegnato') ? '<p class="com-errore">⚠ Ci sono visite in comuni della provincia che nessuna area comprende: va aggiunto il comune in aree_territorio_comuni.</p>' : '')
       + '<details class="com-comuni"><summary>Quali comuni stanno in ogni area</summary>' + elencoComuni(aPd, comuni) + '</details>',
       'I ' + num(somma(aPd, 'comuni_area')) + ' comuni della provincia in ' + aPd.length + ' aree geografiche, indipendenti dalle zone dei tecnici; «comuni toccati» = con almeno una visita. Le aree le decide la segreteria (tabella aree_territorio).', true);
@@ -183,11 +238,15 @@
     + '.com-p{display:inline-flex;align-items:center;gap:6px}.com-p i{display:inline-block;width:40px;height:6px;background:#eee;border-radius:3px;overflow:hidden}'
     + '.com-p i b{display:block;height:100%;background:var(--orange,#e7500f)}.com-p-r i b{background:#565c66}.com-p-q i b{background:#9aa0a8}'
     + '.com-piccolo{font-size:10.5px;color:#aaa;font-style:italic;cursor:help}.com-poche{color:#b07d00;cursor:help;font-size:11px}.com-vuoto{color:#bbb}.com-desc{font-size:11px;color:#999;font-weight:400}'
+    + '#card-commissione .com-riass{font-size:12.5px;color:#333;margin:0 0 8px;line-height:1.5}.com-q{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 2px;background:var(--orange,#e7500f)}.com-q-pri{background:#565c66}'
+    + '.com-imp th:first-child{width:19%}.com-imp th:nth-child(2){width:33%}.com-imp td{vertical-align:middle;padding:5px 6px}.com-imp td:first-child{white-space:nowrap}.com-imp td:nth-child(n+3){font-size:11.5px;color:#565c66}'
+    + '.com-b{display:flex;align-items:center;gap:6px;height:13px;margin:1px 0}.com-b i{display:block;flex:none;max-width:calc(100% - 34px);height:9px;border-radius:0 3px 3px 0;background:var(--orange,#e7500f)}.com-b-pri i{background:#565c66}.com-b span{font-size:11.5px;color:#333;font-variant-numeric:tabular-nums}'
+    + '#card-commissione .com-h5{font-size:12.5px;color:#333;margin:14px 0 4px}'
     + '.com-mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}.com-mini div{background:#f6f6f7;border-radius:8px;padding:8px 10px}'
     + '.com-mini b{display:block;font-size:22px;color:var(--orange,#e7500f)}.com-mini span{font-size:12px;color:#565c66}.com-mini em{font-style:normal;font-weight:700}'
     + '.com-comuni{margin:6px 0 0;font-size:12px;color:#565c66}.com-comuni summary{cursor:pointer;font-weight:600;color:#333;font-size:12px}#card-commissione .com-comuni p{margin:3px 0}'
     + '@media (max-width:1100px){.com-griglia,.com-due{grid-template-columns:minmax(0,1fr)}.com-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}'
-    + '@media (max-width:560px){.com-kpi,.com-mini{grid-template-columns:minmax(0,1fr)}.com-p i{display:none}.com-tab{font-size:11.5px}.com-tab th:first-child{width:auto}.com-tab td,.com-tab th{padding:3px 4px}.com-sez{padding:8px}}';
+    + '@media (max-width:560px){.com-kpi,.com-mini{grid-template-columns:minmax(0,1fr)}.com-p i{display:none}.com-tab{font-size:11.5px}.com-tab th:first-child{width:auto}.com-tab td,.com-tab th{padding:3px 4px}.com-sez{padding:8px}.com-imp,.com-imp tbody,.com-imp tr,.com-imp td{display:block;width:auto}.com-imp thead{display:none}.com-imp tr{border-bottom:1px solid #e6e6e6;padding:5px 0}.com-imp td,.com-tab.com-imp tr.com-tot td{border:0;padding:1px 4px}.com-imp td:first-child{font-weight:700}.com-imp td[data-t]::before{content:attr(data-t) ": ";color:#888}}';
 
   let _giro = 0, _comuni;
   function scheda() {
@@ -248,5 +307,5 @@
   function nascondi() { const c = scheda(); if (c) c.style.display = 'none'; }
 
   if (typeof document !== 'undefined') scheda();
-  W.statCommissione = { costruisci, periodo, quota, perc, elencoComuni, mostra, nascondi, carica, SOGLIA_PICCOLO, SOGLIA_POCHE };
+  W.statCommissione = { costruisci, periodo, quota, perc, elencoComuni, nomeEnte, mostra, nascondi, carica, SOGLIA_PICCOLO, SOGLIA_POCHE };
 })();
