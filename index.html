@@ -1361,7 +1361,7 @@ tr.row-detail-hover:hover td{background:#fff3ed}
         <div class="stat-card"><div class="num" id="k-ipcam" style="color:var(--warn)">–</div><div class="pct" id="k-ipcam-pct" style="color:var(--warn)"></div><div class="lbl">IPC Alto + Medio</div></div>
         <div class="stat-card"><div class="num" id="k-rlst" style="color:#95C22F">–</div><div class="pct" id="k-rlst-pct" style="color:#95C22F"></div><div class="lbl">Affiancamento RLST</div></div>
         <div class="stat-card"><div class="num" id="k-comuni" style="color:var(--grey)">–</div><div class="lbl">Comuni serviti</div></div>
-        <div class="stat-card"><div class="num" id="k-cant" style="color:var(--orange)">–</div><div class="lbl">Cantieri visitati</div></div>
+        <div class="stat-card"><div class="num" id="k-cant" style="color:var(--orange)">–</div><div class="pct" id="k-cant-tipo" style="color:#888"></div><div class="lbl">Cantieri visitati</div></div>
         <div class="stat-card" id="card-k-ceivmin" title="Regola CEIV: 100 visite ogni 50.000 € di contributi Cassa Edile (quota CPT). Le fatte contano tutte le visite dell'esercizio, di tutti i tecnici."><div class="num" id="k-ceivmin" style="color:#95C22F">–</div><div class="pct" id="k-ceivmin-pct" style="color:#888"></div><div class="lbl">Visite fatte / minime CEIV</div></div>
       </div>
       <div class="dash-row-2">
@@ -1408,6 +1408,11 @@ tr.row-detail-hover:hover td{background:#fff3ed}
         <div class="card"><h3>Tipo di intervento</h3><div class="chbox" style="height:220px"><canvas id="ch-tipint"></canvas></div></div>
         <div class="card"><h3>Tipologia di opera</h3><div class="chbox" style="height:220px"><canvas id="ch-tipope"></canvas></div></div>
         <div class="card"><h3>Importo dei lavori</h3><div class="chbox" style="height:220px"><canvas id="ch-importo"></canvas></div></div>
+      </div>
+      <!-- 22/12/2026, chiesto dall'utente: quanti cantieri, e quanti pubblici e privati -->
+      <div class="dash-row-2">
+        <div class="card"><h3>Cantieri pubblici e privati</h3><div class="chbox" style="height:220px"><canvas id="ch-pubpriv"></canvas></div></div>
+        <div class="card"><h3>Cantieri pubblici e privati: cantieri e visite</h3><div id="tbl-pubpriv" style="overflow-x:auto"></div></div>
       </div>
     </section>
 
@@ -6931,7 +6936,7 @@ async function loadStat(){
   // fetch visite con cantiere + impresa principale (paginato).
   // Default: SOLO esercizio corrente per un avvio veloce; lo storico completo
   // viene scaricato solo quando l'utente lo richiede dal menu esercizio.
-  const cols=`visita_id,data_visita,ipc,rlst_sn,acc_cant,ciclo_visita,tecnico_id,tipo_accesso,ipc_nc_plus,ipc_nc_minus,ipc_oss,cantiere_id,impresa_id,vis_tip_int,vis_tip_ope,vis_importo,cantieri(comune_nome,cantiere_tip_int,cantiere_tip_ope,cantiere_importo),visite_imprese_presenti(is_principale,tipo_imp,ruolo,impresa_id,imprese(impresa_nome,stato_cassa)),visite_cassa_foto(impresa_id,stato,fonte,iscritta_ceiv,riferimento)`
+  const cols=`visita_id,data_visita,ipc,rlst_sn,acc_cant,ciclo_visita,tecnico_id,tipo_accesso,ipc_nc_plus,ipc_nc_minus,ipc_oss,cantiere_id,impresa_id,vis_tip_int,vis_tip_ope,vis_importo,cantieri(comune_nome,cantiere_tip_int,cantiere_tip_ope,cantiere_importo,committenti(committente_tipo)),visite_imprese_presenti(is_principale,tipo_imp,ruolo,impresa_id,imprese(impresa_nome,stato_cassa)),visite_cassa_foto(impresa_id,stato,fonte,iscritta_ceiv,riferimento)`
   let rows=[],from=0
   for(;;){
     let _q=sb.from('visite').select(cols).eq('elimina',0).order('data_visita',{ascending:true}).range(from,from+999)
@@ -6954,7 +6959,7 @@ async function loadStat(){
       ncp:+r.ipc_nc_plus||0, ncm:+r.ipc_nc_minus||0, oss:+r.ipc_oss||0,
       /* 01/10/2026: intervento, opera e importo sono quelli della scheda del cantiere, come nel Report
          visite, nel report Osservatorio e nel file per il nazionale (datiCantiereStat) */
-      comune:comuneStat(c.comune_nome)||null, tipint:dc.tipint, tipope:dc.tipope, importo:dc.importo,
+      comune:comuneStat(c.comune_nome)||null, tipint:dc.tipint, tipope:dc.tipope, importo:dc.importo, commtipo:dc.commtipo,
       ruolo:(p&&tipoImpDaRiga(p))||null, ceiv:ceivStatVisita(r.visite_cassa_foto,p&&p.impresa_id,p&&p.imprese),
       ceivRif:(p&&ceivFotoRif(r.visite_cassa_foto,p.impresa_id))||null,
       impnome:(p&&p.imprese&&p.imprese.impresa_nome)||null, impid:(p&&p.impresa_id)||null,
@@ -7059,6 +7064,7 @@ function applyDashFilters(){
   _dashRenderTipInt(F)
   _dashRenderTipOpe(F)
   _dashRenderImporto(F)
+  _dashRenderPubPriv(F)
   _dashRenderCeiv(F)
   _dashRenderIpcMesi(F)
   _dashRenderIpcCeiv(F)
@@ -7270,6 +7276,36 @@ function _dashRenderTipInt(F){
 function _dashRenderTipOpe(F){
   const m=_grp(F,x=>(x.tipope&&TIP_OPE_LABELS[x.tipope])||'Non indicato');const L=_sortKeys(m)
   _mkChart('ch-tipope',{type:'bar',plugins:[datalabelPlugin],data:{labels:L,datasets:[{data:L.map(l=>m[l]),backgroundColor:_DASH_C.grey,borderRadius:3}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true},x:{ticks:{font:{size:10}}}}}})
+}
+
+/* ── 22/12/2026, chiesto dall'utente: cantieri pubblici e privati ──
+   Ogni cantiere conta una volta sola, anche con più visite (un lotto = un cantiere, come nel contatore
+   «Cantieri visitati»). Pubblico o privato è il committente della scheda del cantiere (datiCantiereStat,
+   regola del 01/10/2026), lo stesso dato che va all'Osservatorio. Le visite senza cantiere non contano.
+   Chi è di sola consultazione non legge i committenti: se il tipo manca su tutte le righe caricate si dice
+   «non disponibile», mai «tutti non indicati». */
+function cantieriPerCommittente(F){
+  const nomi={1:'Pubblici',2:'Privati'},m={}
+  ;(F||[]).forEach(x=>{if(!x.cid)return;const k=nomi[+x.commtipo]||'Non indicato';const r=m[k]=m[k]||{c:new Set(),v:0};r.c.add(x.cid);r.v++})
+  return ['Pubblici','Privati','Non indicato'].filter(k=>m[k]).map(k=>({tipo:k,cantieri:m[k].c.size,visite:m[k].v}))
+}
+function _dashRenderPubPriv(F){
+  if(F.length&&!(_dashRaw||[]).some(x=>x.commtipo)){
+    if($('k-cant-tipo'))$('k-cant-tipo').textContent=''
+    _mkChart('ch-pubpriv',{type:'doughnut',data:{labels:[],datasets:[{data:[]}]}})
+    if($('tbl-pubpriv'))$('tbl-pubpriv').innerHTML='<div style="color:#c0392b;font-size:12px">\u26a0 Pubblico o privato: dato non disponibile. Chi ha l’accesso di sola consultazione non legge i committenti.</div>'
+    return
+  }
+  const r=cantieriPerCommittente(F),totC=r.reduce((a,x)=>a+x.cantieri,0),totV=r.reduce((a,x)=>a+x.visite,0)
+  const pc=(a,b)=>b?(Math.round(a/b*1000)/10).toLocaleString('it-IT')+'%':'–'
+  const col={Pubblici:_DASH_C.orange,Privati:_DASH_C.grey,'Non indicato':'#c9ccd1'}
+  const k=$('k-cant-tipo');if(k)k.textContent=r.map(x=>x.cantieri+' '+x.tipo.toLowerCase()).join(' · ')
+  _mkChart('ch-pubpriv',{type:'doughnut',data:{labels:r.map(x=>x.tipo+' – '+x.cantieri+' ('+pc(x.cantieri,totC)+')'),datasets:[{data:r.map(x=>x.cantieri),backgroundColor:r.map(x=>col[x.tipo]),borderWidth:2}]},options:{plugins:{legend:{position:'right',labels:{font:{size:12},boxWidth:14}}}}})
+  const el=$('tbl-pubpriv');if(!el)return
+  const riga=(n,c,v,b)=>'<tr style="border-bottom:1px solid #f0f0f0'+(b?';font-weight:700':'')+'"><td style="padding:6px 8px">'+n+'</td><td>'+c+'</td><td>'+pc(c,totC)+'</td><td>'+v+'</td><td>'+pc(v,totV)+'</td></tr>'
+  el.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;border-bottom:2px solid #eee;color:#565c66"><th style="padding:6px 8px">Committente</th><th>Cantieri</th><th>%</th><th>Visite</th><th>%</th></tr></thead><tbody>'
+    +(r.length?r.map(x=>riga(x.tipo,x.cantieri,x.visite)).join('')+riga('Totale',totC,totV,true):'<tr><td colspan="5" style="padding:8px;color:#999">Nessun dato.</td></tr>')
+    +'</tbody></table><p style="font-size:11px;color:#888;margin:6px 0 0">Ogni cantiere conta una volta sola, anche con più visite; ogni lotto è un cantiere. Pubblico o privato è il committente della scheda del cantiere, lo stesso dato dell’Osservatorio.</p>'
 }
 
 function _dashRenderImporto(F){
@@ -14663,7 +14699,7 @@ document.addEventListener('input',function(ev){
 <script src="cicli-visita.js?v=3"></script>
 <script src="statistiche-cicli.js?v=1"></script>
 <script src="statistiche-consulenze.js?v=2"></script>
-<script src="veste-v2.js?v=57"></script>
+<script src="veste-v2.js?v=58"></script>
 <!-- manuali d’uso: ultima versione pubblicata, dalla edge function manuali -->
 <script src="manuali.js"></script>
 <!-- verbale di sopralluogo in PDF, stile «ciclo con rilievi»: genPDF carica dati e immagini, qui il disegno -->

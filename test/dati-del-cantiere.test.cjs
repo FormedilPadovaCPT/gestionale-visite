@@ -69,6 +69,14 @@ assert.strictEqual(cat(vv, c, 2).ruolo, 2)
 const dash = estrai(html, '// fetch visite con cantiere + impresa principale', '// Dataset leggero su TUTTO lo storico', 'index.html')
 assert.ok(/const dc=datiCantiereStat\(r,r\.cantieri\)/.test(dash) && /tipint:dc\.tipint, tipope:dc\.tipope, importo:dc\.importo/.test(dash), 'pagina Statistiche: non legge la scheda del cantiere')
 assert.ok(!/r\.vis_importo\?\?/.test(dash), 'pagina Statistiche: legge ancora il dichiarato nella visita')
+// 22/12/2026: cantieri pubblici e privati nella pagina Statistiche
+assert.ok(/committenti\(committente_tipo\)/.test(dash) && /commtipo:dc\.commtipo/.test(dash), 'pagina Statistiche: non legge il committente della scheda del cantiere')
+vm.runInContext(estrai(html, 'function cantieriPerCommittente(F){', 'function _dashRenderPubPriv(', 'index.html') + '\nthis.pp=cantieriPerCommittente', ctx)
+assert.strictEqual(JSON.stringify(ctx.pp([
+  { cid: 'a', commtipo: 1 }, { cid: 'a', commtipo: 1 }, { cid: 'b', commtipo: 2 }, { cid: 'c', commtipo: null }, { cid: 'd', commtipo: 3 }, { cid: null, commtipo: 1 },
+])), JSON.stringify([{ tipo: 'Pubblici', cantieri: 1, visite: 2 }, { tipo: 'Privati', cantieri: 1, visite: 1 }, { tipo: 'Non indicato', cantieri: 2, visite: 2 }]), 'un cantiere conta una volta sola; senza dato = Non indicato')
+assert.strictEqual(ctx.pp([]).length, 0)
+assert.ok(/if\(F\.length&&!\(_dashRaw\|\|\[\]\)\.some\(x=>x\.commtipo\)\)\{/.test(html), 'chi non legge i committenti deve vedere «non disponibile», non «Non indicato»')
 const rpt = estrai(html, 'async function admGeneraReport(){', 'window.admGeneraReport = admGeneraReport', 'index.html')
 assert.ok(/const dcDi=v=>datiCantiereStat\(v,v\.cantieri,vecchio\)/.test(rpt), 'Report visite: non passa da datiCantiereStat')
 assert.ok(!/v\.vis_(tip_int|tip_ope|importo|durata)\?\?/.test(rpt) && !/v\.comm_tipo\|\|/.test(rpt), 'Report visite: legge ancora il dichiarato nella visita')

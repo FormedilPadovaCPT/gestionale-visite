@@ -1254,7 +1254,7 @@ body.v2 .v2-scuro::placeholder{color:#888!important}
   const GRUPPI_STAT = [
     ['attivita', 'Attività', ['Visite per esercizio', 'Attività mensile', 'Sopralluoghi per tecnico', 'Produttività', 'Affiancamento', 'Tipologia di visita', 'Gradimento']],
     ['rischio', 'Rischio', ['IPC', 'NC+', 'Imprese ricorrenti', 'Ruolo impresa', 'Iscrizione', 'inadempienze']],
-    ['territorio', 'Territorio e cantieri', ['Top 20 comuni', 'Tipo di intervento', 'Tipologia di opera', 'Importo']],
+    ['territorio', 'Territorio e cantieri', ['Top 20 comuni', 'Tipo di intervento', 'Tipologia di opera', 'Importo', 'Cantieri pubblici e privati']],
     /* (20/10/2026) la sottopagina per la Commissione Salute e Sicurezza (statistiche-commissione.js): da sola,
        senza i contatori e gli altri grafici; non compare in «Tutti i grafici» */
     ['commissione', '🏛️ Per la Commissione', ['Per la Commissione']],
