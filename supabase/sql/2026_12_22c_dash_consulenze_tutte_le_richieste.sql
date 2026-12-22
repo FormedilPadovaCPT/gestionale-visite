@@ -154,8 +154,16 @@ begin
       (p_da is null or t.data >= p_da) and (p_a is null or t.data <= p_a) as dentro
       from tutte t left join per_tema pt on pt.k = t.k
   ), nel as materialized (select * from p where dentro
+  ), chi as materialized (
+    select i.impresa_id, i.piva from public.imprese i where i.impresa_id in (select impresa_id from nel)
+  ), cassa as materialized (
+    /* stesso aggancio di ceiv_aggancio() (codice fiscale, poi partita IVA), ma sulle sole imprese delle richieste:
+       quella aggancia tutta l'anagrafica e a freddo costava secondi, fino al limite di tempo del database */
+    select cf, piva from public.ceiv_lista where stato in ('Attiva', 'Sospesa')
   ), ce as (
-    select distinct impresa_id from public.ceiv_aggancio() where stato in ('Attiva', 'Sospesa')
+    select c.impresa_id from chi c join cassa l on l.cf = c.impresa_id
+    union select c.impresa_id from chi c join cassa l on l.piva = c.impresa_id
+    union select c.impresa_id from chi c join cassa l on l.piva = c.piva
   )
   select jsonb_build_object(
     'totale', (select count(*) from nel),
