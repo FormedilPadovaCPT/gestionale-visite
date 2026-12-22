@@ -242,7 +242,7 @@ window.AIUTO_TESTI = {
   't:per la commissione': 'Apre la sottopagina con le statistiche chieste dalla Commissione Salute e Sicurezza: non conformità per dimensione dell’impresa, committente, subappalto, imprese C.E.I.V. e servizi, aree del territorio, imprese sospese. Conta solo l’esercizio scelto; niente dati per tecnico.',
   't:quali comuni stanno in ogni area': 'Mostra quali comuni della provincia stanno in ciascuna area. Le aree le decide la segreteria nel database: questo è solo l’elenco.',
   't:genera report pdf': 'Genera il report delle statistiche in PDF, quello che va alla Commissione. Cinque pagine: l\'ultima ha l\'IPC di ogni macroarea della checklist.',
-  'p:report osservatorio': 'Genera il report per l\'Osservatorio nazionale, nel formato richiesto da FORMEDIL.',
+  'p:report osservatorio': 'Genera il report per l\'Osservatorio nazionale, nel formato richiesto da FORMEDIL. Per averlo spiegato in parole semplici si dà il PDF alla skill /statistiche-spiegate di Claude Code.',
   'btn-adm-load-xlsx': 'Apre nel modulo la visita letta dal file Excel, per controllarla prima di salvarla.',
   'oss-controlla': 'Conta le visite definitive del periodo e mostra quali non possono andare all\'Osservatorio e perché, con il pulsante per aprire la scheda da completare. Non scarica e non cambia niente.',
   'oss-genera': 'Prepara i cinque file XML con le sole visite che hanno tutti i dati obbligatori: nessun valore di ripiego. Se qualcuna resta fuori, prima ti mostra l\'elenco e i file li scarichi tu con un secondo pulsante.',
