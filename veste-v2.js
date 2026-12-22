@@ -1274,6 +1274,9 @@ body.v2 .v2-scuro::placeholder{color:#888!important}
     const prima = carte.find((c) => gruppoStat(c.querySelector(':scope > h3').textContent));
     if (!prima) return;
     const com = !!SOTTOPAGINE[_statGruppo];
+    /* (22/12/2026) nelle sottopagine i calcoli dei grafici nascosti aspettano; tornando ai grafici partono, se servono */
+    window.__statSottopagina = com;
+    if (!com && window.dashCalcoliParti) window.dashCalcoliParti();
     carte.forEach((c) => { const g = gruppoStat(c.querySelector(':scope > h3').textContent); c.classList.toggle('v2-nasc', SOTTOPAGINE[g] ? g !== _statGruppo : com || (!!g && !!_statGruppo && g !== _statGruppo)); });
     const kpi = $('dash-kpi'); if (kpi) kpi.classList.toggle('v2-nasc', com);
     const attivo = com ? SOTTOPAGINE[_statGruppo]() : null;

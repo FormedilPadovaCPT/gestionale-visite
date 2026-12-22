@@ -7030,6 +7030,18 @@ function _dashFillSelectors(){
   }
 }
 
+/* (22/12/2026) i quattro calcoli che fa il database partono solo se i loro riquadri si vedono: in una sottopagina
+   (Commissione, cicli, consulenze) aspettano il ritorno ai grafici. E cambiando filtro più volte di fila parte solo
+   l'ultimo: prima si accavallavano, e il 22/12 hanno fatto scadere il tempo del database */
+let _dashDaFare=null,_dashAttesa=0
+function _dashCalcoli(f){_dashDaFare=f;clearTimeout(_dashAttesa);_dashAttesa=setTimeout(_dashCalcoliParti,250)}
+function _dashCalcoliParti(){
+  if(!_dashDaFare||window.__statSottopagina)return
+  clearTimeout(_dashAttesa)
+  const f=_dashDaFare;_dashDaFare=null;f()
+}
+window.dashCalcoliParti=_dashCalcoliParti
+
 function applyDashFilters(){
   if(!_dashRaw)return
   const fE=$('fd-eserc')?$('fd-eserc').value:''
@@ -7068,10 +7080,12 @@ function applyDashFilters(){
   _dashRenderCeiv(F)
   _dashRenderIpcMesi(F)
   _dashRenderIpcCeiv(F)
-  _dashRenderMacro(fE,fT,fTy,fI)
-  _dashRenderVoci(fE,fT,fTy,fI)
-  _dashRenderGradimento(fE,fT,fTy,fI)
-  _dashLoadVer(fE,fT,fTy,fI,F)
+  _dashCalcoli(()=>{
+    _dashRenderMacro(fE,fT,fTy,fI)
+    _dashRenderVoci(fE,fT,fTy,fI)
+    _dashRenderGradimento(fE,fT,fTy,fI)
+    _dashLoadVer(fE,fT,fTy,fI,F)
+  })
   if($('fd-count'))$('fd-count').textContent=F.length+' sopralluoghi mostrati su '+((_dashLite&&_dashLite.length)||_dashRaw.length)+' totali'+(_dashScopeAll?'':' · caricato solo l\'esercizio corrente')
   if($('dash-upd'))$('dash-upd').textContent=F.length+' sopralluoghi · agg. '+new Date().toLocaleDateString('it-IT')+', '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})
 }
@@ -14699,7 +14713,7 @@ document.addEventListener('input',function(ev){
 <script src="cicli-visita.js?v=3"></script>
 <script src="statistiche-cicli.js?v=1"></script>
 <script src="statistiche-consulenze.js?v=3"></script>
-<script src="veste-v2.js?v=58"></script>
+<script src="veste-v2.js?v=59"></script>
 <!-- manuali d’uso: ultima versione pubblicata, dalla edge function manuali -->
 <script src="manuali.js"></script>
 <!-- verbale di sopralluogo in PDF, stile «ciclo con rilievi»: genPDF carica dati e immagini, qui il disegno -->
