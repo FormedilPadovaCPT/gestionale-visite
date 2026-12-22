@@ -11,7 +11,8 @@
 -- L'ESITO dello storico Access sta scritto a mano nelle note: le note sono state lette una per una il 22/12/2026 e il
 -- risultato è in consulenze_lettura, con questi criteri:
 --   scritta          la risposta è stata mandata per iscritto, o il suo testo è agli atti
---   telefono         la nota dice che si è risposto al telefono (o a voce)
+--   telefono         la nota dice che si è risposto al telefono (o a voce), o sono «Informazioni» della segreteria senza
+--                    mail di risposta, date per telefono (detto dall'utente)
 --   incontro         incontro o visita con una data di svolgimento agli atti
 --   non_riuscita     impresa non interessata, appuntamento mai fissato, pratica chiusa senza risposta
 --   non_documentato  la nota manca, o non dice com'è finita: NON vuol dire che non si sia risposto
@@ -70,6 +71,11 @@ select i::bigint, v.argomento from (values
   ('verbali', '82 143 248 296 456 463 552 600 601 602 662 674 679 1017')
 ) v(argomento, numeri), regexp_split_to_table(v.numeri, '\s+') i
 on conflict (incarico_id) do update set argomento = excluded.argomento;
+
+/* le «Informazioni» della segreteria senza una mail di risposta sono state date per telefono: lo ha detto l'utente il
+   19/12/2026, le note da sole non lo dicono */
+update public.consulenze_lettura set esito = 'telefono'
+ where esito = 'non_documentato' and incarico_id in (166, 176, 309, 351, 359, 380, 403, 418, 428, 433, 452, 455, 458, 474, 481, 538, 613, 614, 754, 770, 854);
 
 /* l'unica richiesta intestata al Direttore: né segreteria né tecnici */
 update public.consulenze_lettura set seguita_da = 'altro' where incarico_id = 489;
