@@ -94,6 +94,8 @@ function verifica(src, sql) {
   haRiga('fino a 250.000 € 13 135 8 stradali , 3 civili, 1 di altro tipo, 1 scolastica 123 civili , 4 industriali, 4 stradali, 1 di altro tipo, 1 commerciale, 1 rurale, 1 scolastica')
   haRiga('oltre 15.000.000 € 57 10 53 stradali , 3 civili, 1 industriale 5 civili , 2 industriali, 2 stradali, 1 commerciale')
   prova(t.includes('Chi sono i committenti pubblici: 41 enti') && t.includes('Gli altri 31 enti (39 cantieri)'), '41 enti pubblici, dieci in vista')
+  // carica() riscrive il PRIMO «.com-comuni» quando arrivano i comuni: dev'essere uno solo, quello delle aree (22/12/2026)
+  prova((h.match(/<details class="com-comuni">/g) || []).length === 1 && /<details class="com-comuni"><summary>Quali comuni/.test(h) && /<details class="com-altri"><summary>Gli altri 31 enti/.test(h), "l'elenco degli enti non prende il posto di quello dei comuni")
   haRiga('Veneto Strade 12 29 9,4%')
   haRiga('Comune di San Giorgio delle Pertiche 4 5 3,1%')
   prova(['Università degli Studi di Padova', 'AP Reti Gas', 'U.L.S.S. 6 Euganea', 'AcegasApsAmga', 'APS Holding'].every((n) => t.includes(n)), 'nomi degli enti leggibili')

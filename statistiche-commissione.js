@@ -113,7 +113,7 @@
       const te = ['Ente pubblico', 'Cantieri', 'Visite', '% dei pubblici'];
       const resto = enti.slice(ENTI_IN_VISTA);
       h += '<h5 class="com-h5">Chi sono i committenti pubblici: ' + num(enti.length) + (enti.length === 1 ? ' ente' : ' enti') + '</h5>' + tabella(te, enti.slice(0, ENTI_IN_VISTA).map(rigaE))
-        + (resto.length ? '<details class="com-comuni"><summary>' + (resto.length === 1 ? "L'altro ente" : 'Gli altri ' + num(resto.length) + ' enti') + ' (' + num(somma(resto, 'cantieri')) + ' cantieri)</summary>' + tabella(te, resto.map(rigaE)) + '</details>' : '');
+        + (resto.length ? '<details class="com-altri"><summary>' + (resto.length === 1 ? "L'altro ente" : 'Gli altri ' + num(resto.length) + ' enti') + ' (' + num(somma(resto, 'cantieri')) + (somma(resto, 'cantieri') === 1 ? ' cantiere' : ' cantieri') + ')</summary>' + tabella(te, resto.map(rigaE)) + '</details>' : '');
     }
     const primo = enti[0];
     return sezione(3, titolo, h, 'Importo, opera e committente dalla scheda del cantiere. <b>Ogni lotto conta come un cantiere</b>, quindi le grandi opere a lotti (tram, strade) pesano più volte'
@@ -244,7 +244,7 @@
     + '#card-commissione .com-h5{font-size:12.5px;color:#333;margin:14px 0 4px}'
     + '.com-mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}.com-mini div{background:#f6f6f7;border-radius:8px;padding:8px 10px}'
     + '.com-mini b{display:block;font-size:22px;color:var(--orange,#e7500f)}.com-mini span{font-size:12px;color:#565c66}.com-mini em{font-style:normal;font-weight:700}'
-    + '.com-comuni{margin:6px 0 0;font-size:12px;color:#565c66}.com-comuni summary{cursor:pointer;font-weight:600;color:#333;font-size:12px}#card-commissione .com-comuni p{margin:3px 0}'
+    + '.com-comuni,.com-altri{margin:6px 0 0;font-size:12px;color:#565c66}.com-comuni summary,.com-altri summary{cursor:pointer;font-weight:600;color:#333;font-size:12px}#card-commissione .com-comuni p{margin:3px 0}'
     + '@media (max-width:1100px){.com-griglia,.com-due{grid-template-columns:minmax(0,1fr)}.com-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}'
     + '@media (max-width:560px){.com-kpi,.com-mini{grid-template-columns:minmax(0,1fr)}.com-p i{display:none}.com-tab{font-size:11.5px}.com-tab th:first-child{width:auto}.com-tab td,.com-tab th{padding:3px 4px}.com-sez{padding:8px}.com-imp,.com-imp tbody,.com-imp tr,.com-imp td{display:block;width:auto}.com-imp thead{display:none}.com-imp tr{border-bottom:1px solid #e6e6e6;padding:5px 0}.com-imp td,.com-tab.com-imp tr.com-tot td{border:0;padding:1px 4px}.com-imp td:first-child{font-weight:700}.com-imp td[data-t]::before{content:attr(data-t) ": ";color:#888}}';
 
