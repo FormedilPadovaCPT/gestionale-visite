@@ -28,6 +28,8 @@
      che è la tabella più larga, chiude a tutta larghezza.
    - (22/12/2026, chiesto dalla segreteria) sezione 3 «Cantieri per importo lavori, opera e
      committente», coi nomi degli enti pubblici; dei privati solo i totali.
+     Dopo la riunione del Vicepresidente col Coordinatore: accanto ai cantieri i LAVORI (i lotti della
+     stessa opera contano una volta) e, per ogni ente, importo e opera dei suoi cantieri.
    ============================================================ */
 (function () {
   'use strict';
@@ -72,7 +74,9 @@
 
   /* ── 22/12/2026, chiesto dalla segreteria: cantieri per importo lavori, opera e committente ──
      Importo, opera e committente sono quelli della scheda del cantiere; ogni lotto è un cantiere.
-     Degli enti pubblici si dice il nome, dei committenti privati mai: il database non lo manda. */
+     Degli enti pubblici si dice il nome, dei committenti privati mai: il database non lo manda.
+     Lavoro = l'opera a cui il lotto appartiene (stesso codice CNCE o stesso cantiere d'origine; le tre
+     tratte del tram stanno nella tabella cantieri_opera). Se «lavori» non arriva, la colonna non si mostra. */
   const FASCE = { 1: 'fino a 250.000 €', 2: '250.001 – 500.000 €', 3: '500.001 – 1.000.000 €', 4: '1.000.001 – 1.500.000 €', 5: '1.500.001 – 2.500.000 €', 6: '2.500.001 – 3.500.000 €', 7: '3.500.001 – 5.000.000 €', 8: '5.000.001 – 10.000.000 €', 9: '10.000.001 – 15.000.000 €', 10: 'oltre 15.000.000 €' };
   const OPERE = { 1: 'industriale', 2: 'civile', 3: 'commerciale', 4: 'ospedaliera', 5: 'stradale', 6: 'rurale', 7: 'funeraria', 8: 'scolastica', 9: 'ferroviaria', 10: 'marittima', 11: 'fluviale', 12: 'sportiva', 13: 'carceraria', 14: 'campi eolici', 15: 'fotovoltaica', 16: 'altro' };
   /* «1 stradale, 8 stradali»: civile → civili, scolastica → scolastiche, sportiva → sportive */
@@ -99,25 +103,36 @@
       return l.length ? l.map(([k, n], i) => (i ? '' : '<b>') + num(n) + ' ' + esc(opera(k, n)) + (i ? '' : '</b>')).join(', ') : '—';
     };
     const barra = (n, tipo) => '<div class="com-b' + (tipo ? ' com-b-' + tipo : '') + '"><i style="width:' + (n ? Math.max(1.5, Math.round(n / max * 1000) / 10) : 0) + '%"></i><span>' + num(n) + '</span></div>';
-    const fasce = Object.keys(FASCE).map(Number).concat([null]).map((f) => ({ nome: f === null ? 'Importo non indicato' : FASCE[f], pub: di(f, 'pubblico'), pri: di(f, 'privato'), nn: di(f, 'non_indicato') }))
+    const fasce = Object.keys(FASCE).map(Number).concat([null]).map((f) => ({ f, nome: f === null ? 'Importo non indicato' : FASCE[f], pub: di(f, 'pubblico'), pri: di(f, 'privato'), nn: di(f, 'non_indicato') }))
       .filter((x) => x.pub.length || x.pri.length);
+    const lav = Array.isArray(d.lavori) ? d.lavori : null;
+    const quanti = (f, c) => somma(lav.filter((r) => (f === undefined || (r.imp == null ? null : +r.imp) === f) && (!c || r.ct === c)), 'lavori');
     const cp = somma(di(undefined, 'pubblico'), 'cantieri'), cr = somma(di(undefined, 'privato'), 'cantieri'), cn = somma(di(undefined, 'non_indicato'), 'cantieri');
     const vp = somma(di(undefined, 'pubblico'), 'visite'), vr = somma(di(undefined, 'privato'), 'visite');
     const T = cp + cr + cn;
-    let h = '<p class="com-riass"><b>' + num(T) + '</b> cantieri visitati: <span class="com-q com-q-pub"></span><b>' + num(cp) + ' pubblici</b> (' + (quota(cp, T) || '—') + ', ' + num(vp) + ' visite) e <span class="com-q com-q-pri"></span><b>' + num(cr) + ' privati</b> (' + (quota(cr, T) || '—') + ', ' + num(vr) + ' visite)' + (cn ? ', ' + num(cn) + ' con committente non indicato' : '') + '.</p>';
-    h += '<div class="com-tab-box"><table class="com-tab com-imp"><thead><tr><th>Importo lavori</th><th>Cantieri</th><th>Opere dei pubblici</th><th>Opere dei privati</th></tr></thead><tbody>'
-      + fasce.map((x) => '<tr><td>' + x.nome + '</td><td>' + barra(somma(x.pub, 'cantieri')) + barra(somma(x.pri, 'cantieri'), 'pri') + '</td><td data-t="Pubblici">' + opere(x.pub) + '</td><td data-t="Privati">' + opere(x.pri) + '</td></tr>').join('')
-      + '<tr class="com-tot"><td>Totale</td><td>' + num(cp) + ' pubblici, ' + num(cr) + ' privati</td><td data-t="Pubblici">' + opere(di(undefined, 'pubblico')) + '</td><td data-t="Privati">' + opere(di(undefined, 'privato')) + '</td></tr></tbody></table></div>';
+    let h = '<p class="com-riass"><b>' + num(T) + '</b> cantieri visitati: <span class="com-q com-q-pub"></span><b>' + num(cp) + ' pubblici</b> (' + (quota(cp, T) || '—') + ', ' + num(vp) + ' visite) e <span class="com-q com-q-pri"></span><b>' + num(cr) + ' privati</b> (' + (quota(cr, T) || '—') + ', ' + num(vr) + ' visite)' + (cn ? ', ' + num(cn) + ' con committente non indicato' : '') + '.'
+      + (lav ? ' Contando una volta sola i lotti della stessa opera, i <b>lavori sono ' + num(quanti()) + '</b>: ' + num(quanti(undefined, 'pubblico')) + ' pubblici e ' + num(quanti(undefined, 'privato')) + ' privati.' : '') + '</p>';
+    const cellaLav = (f) => lav ? '<td class="com-lav" data-t="Lavori"><b>' + num(quanti(f)) + '</b> <span class="com-desc">(' + num(quanti(f, 'pubblico')) + ' pubblici, ' + num(quanti(f, 'privato')) + ' privati)</span></td>' : '';
+    h += '<div class="com-tab-box"><table class="com-tab com-imp"><thead><tr><th>Importo lavori</th><th>Cantieri</th>' + (lav ? '<th>Lavori</th>' : '') + '<th>Opere dei pubblici</th><th>Opere dei privati</th></tr></thead><tbody>'
+      + fasce.map((x) => '<tr><td>' + x.nome + '</td><td>' + barra(somma(x.pub, 'cantieri')) + barra(somma(x.pri, 'cantieri'), 'pri') + '</td>' + cellaLav(x.f) + '<td data-t="Pubblici">' + opere(x.pub) + '</td><td data-t="Privati">' + opere(x.pri) + '</td></tr>').join('')
+      + '<tr class="com-tot"><td>Totale</td><td>' + num(cp) + ' pubblici, ' + num(cr) + ' privati</td>' + cellaLav(undefined) + '<td data-t="Pubblici">' + opere(di(undefined, 'pubblico')) + '</td><td data-t="Privati">' + opere(di(undefined, 'privato')) + '</td></tr></tbody></table></div>';
     if (enti.length) {
-      const rigaE = (r) => ({ celle: [esc(nomeEnte(r.nome)), num(r.cantieri), num(r.visite), quota(r.cantieri, cp) || '—'] });
-      const te = ['Ente pubblico', 'Cantieri', 'Visite', '% dei pubblici'];
+      /* importo e opera dei cantieri dell'ente: «oltre 15.000.000 €: 41 stradali, 3 civili» */
+      const conDett = enti.some((r) => Array.isArray(r.dettaglio)), conLav = enti.some((r) => r.lavori != null);
+      const dettaglio = (r) => {
+        const m = new Map(); (r.dettaglio || []).forEach((x) => { const k = x.imp == null ? 'importo non indicato' : FASCE[x.imp] || 'importo non indicato'; m.set(k, (m.get(k) || []).concat(x)); });
+        return [...m].map(([k, righe]) => '<div>' + k + ': ' + opere(righe) + '</div>').join('') || '—';
+      };
+      const tabEnti = (l) => '<div class="com-tab-box"><table class="com-tab com-enti"><thead><tr><th>Ente pubblico</th>' + (conDett ? '<th>Importo e opera</th>' : '') + '<th class="n">Cantieri</th>' + (conLav ? '<th class="n">Lavori</th>' : '') + '<th class="n">Visite</th><th class="n">% dei pubblici</th></tr></thead><tbody>'
+        + l.map((r) => '<tr><td>' + esc(nomeEnte(r.nome)) + '</td>' + (conDett ? '<td class="com-det">' + dettaglio(r) + '</td>' : '') + '<td class="n" data-t="Cantieri">' + num(r.cantieri) + '</td>' + (conLav ? '<td class="n" data-t="Lavori">' + num(r.lavori) + '</td>' : '') + '<td class="n" data-t="Visite">' + num(r.visite) + '</td><td class="n" data-t="Dei pubblici">' + (quota(r.cantieri, cp) || '—') + '</td></tr>').join('') + '</tbody></table></div>';
       const resto = enti.slice(ENTI_IN_VISTA);
-      h += '<h5 class="com-h5">Chi sono i committenti pubblici: ' + num(enti.length) + (enti.length === 1 ? ' ente' : ' enti') + '</h5>' + tabella(te, enti.slice(0, ENTI_IN_VISTA).map(rigaE))
-        + (resto.length ? '<details class="com-altri"><summary>' + (resto.length === 1 ? "L'altro ente" : 'Gli altri ' + num(resto.length) + ' enti') + ' (' + num(somma(resto, 'cantieri')) + (somma(resto, 'cantieri') === 1 ? ' cantiere' : ' cantieri') + ')</summary>' + tabella(te, resto.map(rigaE)) + '</details>' : '');
+      h += '<h5 class="com-h5">Chi sono i committenti pubblici: ' + num(enti.length) + (enti.length === 1 ? ' ente' : ' enti') + '</h5>' + tabEnti(enti.slice(0, ENTI_IN_VISTA))
+        + (resto.length ? '<details class="com-altri"><summary>' + (resto.length === 1 ? "L'altro ente" : 'Gli altri ' + num(resto.length) + ' enti') + ' (' + num(somma(resto, 'cantieri')) + (somma(resto, 'cantieri') === 1 ? ' cantiere' : ' cantieri') + ')</summary>' + tabEnti(resto) + '</details>' : '');
     }
     const primo = enti[0];
     return sezione(3, titolo, h, 'Importo, opera e committente dalla scheda del cantiere. <b>Ogni lotto conta come un cantiere</b>, quindi le grandi opere a lotti (tram, strade) pesano più volte'
-      + (primo && cp && +primo.cantieri >= SOGLIA_PICCOLO ? ': «' + esc(nomeEnte(primo.nome)) + '» da solo fa ' + num(primo.cantieri) + ' dei ' + num(cp) + ' cantieri pubblici' : '') + '. Dei committenti privati ci sono solo i totali.', true);
+      + (primo && cp && +primo.cantieri >= SOGLIA_PICCOLO ? ': «' + esc(nomeEnte(primo.nome)) + '» da solo fa ' + num(primo.cantieri) + ' dei ' + num(cp) + ' cantieri pubblici' : '') + '.'
+      + (lav ? ' <b>Lavoro</b> = i lotti con lo stesso codice CNCE o nati dallo stesso cantiere, contati una volta nella fascia più alta; il tram conta per tre tratte.' : '') + ' Dei committenti privati ci sono solo i totali.', true);
   }
 
   /* ── Tutto il contenuto, dai dati di dash_commissione ── */
@@ -239,14 +254,15 @@
     + '.com-p i b{display:block;height:100%;background:var(--orange,#e7500f)}.com-p-r i b{background:#565c66}.com-p-q i b{background:#9aa0a8}'
     + '.com-piccolo{font-size:10.5px;color:#aaa;font-style:italic;cursor:help}.com-poche{color:#b07d00;cursor:help;font-size:11px}.com-vuoto{color:#bbb}.com-desc{font-size:11px;color:#999;font-weight:400}'
     + '#card-commissione .com-riass{font-size:12.5px;color:#333;margin:0 0 8px;line-height:1.5}.com-q{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 2px;background:var(--orange,#e7500f)}.com-q-pri{background:#565c66}'
-    + '.com-imp th:first-child{width:19%}.com-imp th:nth-child(2){width:33%}.com-imp td{vertical-align:middle;padding:5px 6px}.com-imp td:first-child{white-space:nowrap}.com-imp td:nth-child(n+3){font-size:11.5px;color:#565c66}'
+    + '.com-imp th:first-child{width:17%}.com-imp th:nth-child(2){width:22%}.com-imp .com-lav{white-space:nowrap}.com-imp td{vertical-align:middle;padding:5px 6px}.com-imp td:first-child{white-space:nowrap}.com-imp td:nth-child(n+3){font-size:11.5px;color:#565c66}'
+    + '.com-enti th:first-child{width:27%}.com-enti td{vertical-align:top}.com-enti .com-det{font-size:11.5px;color:#565c66;font-variant-numeric:tabular-nums}'
     + '.com-b{display:flex;align-items:center;gap:6px;height:13px;margin:1px 0}.com-b i{display:block;flex:none;max-width:calc(100% - 34px);height:9px;border-radius:0 3px 3px 0;background:var(--orange,#e7500f)}.com-b-pri i{background:#565c66}.com-b span{font-size:11.5px;color:#333;font-variant-numeric:tabular-nums}'
     + '#card-commissione .com-h5{font-size:12.5px;color:#333;margin:14px 0 4px}'
     + '.com-mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}.com-mini div{background:#f6f6f7;border-radius:8px;padding:8px 10px}'
     + '.com-mini b{display:block;font-size:22px;color:var(--orange,#e7500f)}.com-mini span{font-size:12px;color:#565c66}.com-mini em{font-style:normal;font-weight:700}'
     + '.com-comuni,.com-altri{margin:6px 0 0;font-size:12px;color:#565c66}.com-comuni summary,.com-altri summary{cursor:pointer;font-weight:600;color:#333;font-size:12px}#card-commissione .com-comuni p{margin:3px 0}'
     + '@media (max-width:1100px){.com-griglia,.com-due{grid-template-columns:minmax(0,1fr)}.com-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}'
-    + '@media (max-width:560px){.com-kpi,.com-mini{grid-template-columns:minmax(0,1fr)}.com-p i{display:none}.com-tab{font-size:11.5px}.com-tab th:first-child{width:auto}.com-tab td,.com-tab th{padding:3px 4px}.com-sez{padding:8px}.com-imp,.com-imp tbody,.com-imp tr,.com-imp td{display:block;width:auto}.com-imp thead{display:none}.com-imp tr{border-bottom:1px solid #e6e6e6;padding:5px 0}.com-imp td,.com-tab.com-imp tr.com-tot td{border:0;padding:1px 4px}.com-imp td:first-child{font-weight:700}.com-imp td[data-t]::before{content:attr(data-t) ": ";color:#888}}';
+    + '@media (max-width:560px){.com-kpi,.com-mini{grid-template-columns:minmax(0,1fr)}.com-p i{display:none}.com-tab{font-size:11.5px}.com-tab th:first-child{width:auto}.com-tab td,.com-tab th{padding:3px 4px}.com-sez{padding:8px}.com-imp,.com-imp tbody,.com-imp tr,.com-imp td{display:block;width:auto}.com-imp thead{display:none}.com-imp tr{border-bottom:1px solid #e6e6e6;padding:5px 0}.com-imp td,.com-tab.com-imp tr.com-tot td{border:0;padding:1px 4px}.com-imp td:first-child{font-weight:700}.com-imp td[data-t]::before,.com-enti td[data-t]::before{content:attr(data-t) ": ";color:#888}.com-enti,.com-enti tbody,.com-enti tr,.com-enti td{display:block;width:auto}.com-enti thead{display:none}.com-enti tr{border-bottom:1px solid #e6e6e6;padding:5px 0}.com-enti td{border:0;padding:1px 4px}.com-enti td:first-child{font-weight:700}.com-enti td.n{display:inline-block;text-align:left;padding-right:10px}}';
 
   let _giro = 0, _comuni;
   function scheda() {
