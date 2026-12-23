@@ -58,5 +58,6 @@ insert into public.s_tendine_registro (id, app, dove, tabella, colonna, voci) va
   ('segr.cons-n-tipo', 'segreteria', 'js/consulenti-impresa.js TIPI', 'consulenti', 'tipo', array['', 'studio', 'professionista']::text[]),
   ('segr.vs-tipo', 'segreteria', 'js/visite.js vs-tipo', 's_visite_richieste', 'tipo_richiesta', array['visita', 'serie']::text[]),
   ('gest.cr-modo', 'gestionale', 'consulenza-rapporto.js cr-modo', 'consulenze_rapporti', 'modo_risposta', array['scritto', 'telefono']::text[]),
-  ('gest.cr-luogo', 'gestionale', 'consulenza-rapporto.js cr-luogo', 'consulenze_rapporti', 'luogo', array['sede_impresa', 'cantiere', 'sede_formedil', 'distanza']::text[]);
+  ('gest.cr-luogo', 'gestionale', 'consulenza-rapporto.js cr-luogo', 'consulenze_rapporti', 'luogo', array['sede_impresa', 'cantiere', 'sede_formedil', 'distanza']::text[]),
+  ('segr.piano-ferie.STATI', 'segreteria', 'js/piano-ferie.js STATI', 's_piani_ferie', 'stato', array['bozza', 'consegnato', 'approvato', 'da_rivedere']::text[]);
 commit;

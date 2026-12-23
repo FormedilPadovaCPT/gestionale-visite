@@ -1701,6 +1701,25 @@
         "sede_formedil",
         "distanza"
       ]
+    },
+    {
+      "id": "segr.piano-ferie.STATI",
+      "app": "segreteria",
+      "classe": "dato",
+      "fonte": {
+        "tipo": "js",
+        "file": "js/piano-ferie.js",
+        "nome": "STATI"
+      },
+      "select": "pf-stato",
+      "tabella": "s_piani_ferie",
+      "colonna": "stato",
+      "voci": [
+        "bozza",
+        "consegnato",
+        "approvato",
+        "da_rivedere"
+      ]
     }
   ],
   "segreteria_gia_presenti": [
